@@ -340,9 +340,14 @@ sont servis par l'app elle-même (`/media/...`, réservé aux membres
 connectés) : rien à configurer dans nginx à part `client_max_body_size 100m`
 (section 7). Penser à inclure ce dossier dans les sauvegardes.
 
-**Lecture de la photo du groupe** (optionnel) — ajouter dans `.env` :
-`ANTHROPIC_API_KEY=...` (clé créée sur console.anthropic.com). Sans clé,
-la page Équipes propose de coller la liste des pseudos à la place.
+**Lecture de la photo du groupe** — gratuite par défaut : la photo est
+lue sur le téléphone de l'admin (OCR Tesseract, rien à installer : les
+fichiers du moteur viennent de `node_modules` et sont servis par
+`/ocr/...`), puis l'admin coche les noms reconnus avant de mettre la file à
+jour. La CSP autorise pour cela `'wasm-unsafe-eval'` (WebAssembly
+seulement, pas `eval()`). Optionnel, plus fiable sur les photos difficiles :
+`ANTHROPIC_API_KEY=...` dans `.env` (clé créée sur console.anthropic.com),
+puis `pm2 restart chama` ; la photo est alors lue par Claude en une étape.
 
 **Modules** — après la mise à jour, le super admin choisit dans
 *Admin → Réglages du site* les modules actifs (fil, notes, classement,

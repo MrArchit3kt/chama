@@ -91,7 +91,7 @@ function Step({ n, title, children }: { n: number; title: string; children?: Rea
  * 2. vérification de la file : retirer, ajouter un inscrit ou un invité ;
  * 3. génération, uniquement quand l'admin clique.
  */
-export function AdminMixPanel({ overview, photoEnabled }: { overview: MixOverview; photoEnabled: boolean }) {
+export function AdminMixPanel({ overview, aiPhotoReading }: { overview: MixOverview; aiPhotoReading: boolean }) {
   const { game, admin, pool, distribution } = overview;
   if (!game || !admin) return null;
 
@@ -114,7 +114,7 @@ export function AdminMixPanel({ overview, photoEnabled }: { overview: MixOvervie
         <div className="mt-4">
           <Step n={1} title="Photo du groupe" />
           <div className="mt-2.5">
-            <GroupPhotoSync key={game.key} game={game.key} gameLabel={game.label} photoEnabled={photoEnabled} />
+            <GroupPhotoSync key={game.key} game={game.key} gameLabel={game.label} aiPhotoReading={aiPhotoReading} />
           </div>
         </div>
       ) : null}

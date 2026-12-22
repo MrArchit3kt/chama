@@ -114,7 +114,7 @@ export default async function TeamsPage({
             </div>
 
             <div className="order-1 grid gap-4 lg:order-2 lg:sticky lg:top-[calc(var(--topbar-h)+16px)]">
-              <AdminMixPanel overview={overview} photoEnabled={isGroupPhotoReadingConfigured()} />
+              <AdminMixPanel overview={overview} aiPhotoReading={isGroupPhotoReadingConfigured()} />
               <QueuePanel overview={overview} returnTo="equipes" />
             </div>
           </div>
