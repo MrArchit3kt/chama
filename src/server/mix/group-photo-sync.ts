@@ -17,7 +17,8 @@ import {
   isInGameQueue,
   type MixGameKey,
 } from "@/lib/mix-games";
-import { matchDetectedNames, normalizeName, splitPastedNames } from "@/lib/group-photo-matching";
+import { matchDetectedNames, nameSimilarity, normalizeName, splitPastedNames } from "@/lib/group-photo-matching";
+import { ocrLineCandidates, ocrNicknameFromLine } from "@/lib/ocr-names";
 import {
   GROUP_PHOTO_MAX_BYTES,
   isAcceptedGroupPhotoType,
@@ -101,6 +102,162 @@ async function readNames(
   return { ok: false, message: "Prends une photo du groupe ou colle la liste des pseudos." };
 }
 
+async function loadMatchables(game: MixGameKey) {
+  return Promise.all([
+    db.user.findMany({
+      where: { status: "ACTIVE", registrationStatus: "APPROVED" },
+      select: {
+        id: true,
+        displayName: true,
+        username: true,
+        warzoneUsername: true,
+        activisionId: true,
+        discordUsername: true,
+        ...MIX_QUEUE_FLAGS_SELECT,
+      },
+    }),
+    db.tempPlayer.findMany({
+      where: { game },
+      select: { id: true, nickname: true, isAvailableForMix: true },
+      orderBy: { updatedAt: "desc" },
+      take: 500,
+    }),
+  ]);
+}
+
+/** Sélection validée par l'admin après la lecture gratuite (voir previewGroupNames). */
+type GroupSelection = { playerIds: string[]; guestIds: string[]; newGuests: string[] };
+
+function parseSelection(raw: FormDataEntryValue | null): GroupSelection | null {
+  if (typeof raw !== "string" || !raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<Record<keyof GroupSelection, unknown>>;
+    const strings = (list: unknown, max: number) =>
+      Array.isArray(list)
+        ? list.filter((item): item is string => typeof item === "string" && item.length > 0 && item.length <= 60).slice(0, max)
+        : [];
+    return {
+      playerIds: strings(value.playerIds, 200),
+      guestIds: strings(value.guestIds, 200),
+      newGuests: strings(value.newGuests, MAX_NAMES),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export type GroupPreview =
+  | {
+      ok: true;
+      /** Inscrits reconnus sur la photo (read = texte lu, sure = lecture exacte). */
+      players: { id: string; name: string; read: string; sure: boolean }[];
+      /** Invités déjà connus pour ce jeu, reconnus sur la photo. */
+      guests: { id: string; nickname: string }[];
+      /** Texte qui ressemble à un pseudo mais ne correspond à personne. */
+      unknown: string[];
+      /** Dans la file actuelle mais pas lus sur la photo (sortiront sauf si l'admin les garde). */
+      absent: { kind: "player" | "guest"; id: string; name: string }[];
+    }
+  | { ok: false; message: string };
+
+const MAX_OCR_LINES = 300;
+const OCR_GUEST_MIN_CONFIDENCE = 55;
+
+/**
+ * Lecture gratuite (OCR dans le navigateur) : le texte lu est bruité, donc
+ * rien n'est appliqué ici. On renvoie un aperçu (reconnus, inconnus,
+ * absents) que l'admin coche / décoche avant de mettre la file à jour.
+ */
+export async function previewGroupNames(
+  rawGame: string,
+  rawLines: { text: string; confidence: number }[],
+): Promise<GroupPreview> {
+  const admin = await requireMixManager();
+  if (!admin) return { ok: false, message: "Tu n’as pas les droits pour gérer les mix." };
+  if (!isMixGameKey(rawGame)) return { ok: false, message: "Jeu inconnu." };
+  const game: MixGameKey = rawGame;
+
+  if (!rateLimit(`group-photo:${admin.id}`, MAX_PHOTO_ANALYSES, PHOTO_ANALYSIS_WINDOW_MS)) {
+    return { ok: false, message: "Trop de photos envoyées d’affilée. Réessaie dans quelques minutes." };
+  }
+
+  const lines = (Array.isArray(rawLines) ? rawLines : [])
+    .filter((line) => line && typeof line.text === "string")
+    .slice(0, MAX_OCR_LINES)
+    .map((line) => ({
+      text: line.text.slice(0, 120),
+      confidence: typeof line.confidence === "number" ? line.confidence : 0,
+      candidates: ocrLineCandidates(line.text.slice(0, 120)),
+    }));
+
+  try {
+    const [users, knownGuests] = await loadMatchables(game);
+
+    const allCandidates = [...new Set(lines.flatMap((line) => line.candidates))];
+    const matchByKey = new Map<string, ReturnType<typeof matchDetectedNames>[number]>();
+    for (const match of matchDetectedNames(allCandidates, users, knownGuests)) {
+      matchByKey.set(normalizeName(match.raw), match);
+    }
+
+    const userById = new Map(users.map((u) => [u.id, u]));
+    const guestById = new Map(knownGuests.map((g) => [g.id, g]));
+    const players = new Map<string, { id: string; name: string; read: string; sure: boolean }>();
+    const guests = new Map<string, { id: string; nickname: string }>();
+    const unknown: string[] = [];
+
+    for (const line of lines) {
+      let recognized = false;
+      for (const candidate of line.candidates) {
+        const match = matchByKey.get(normalizeName(candidate));
+        if (!match) continue;
+        if (match.kind === "PLAYER") {
+          recognized = true;
+          if (!players.has(match.playerId)) {
+            players.set(match.playerId, {
+              id: match.playerId,
+              name: userById.get(match.playerId)?.displayName ?? match.raw,
+              read: match.raw,
+              sure: match.confidence === "SURE",
+            });
+          }
+        } else if (match.guestId) {
+          recognized = true;
+          if (!guests.has(match.guestId)) {
+            guests.set(match.guestId, { id: match.guestId, nickname: guestById.get(match.guestId)?.nickname ?? match.nickname });
+          }
+        }
+      }
+      if (recognized || line.confidence < OCR_GUEST_MIN_CONFIDENCE) continue;
+      const nickname = ocrNicknameFromLine(line.text);
+      if (nickname && !unknown.some((known) => nameSimilarity(known, nickname) >= 0.97)) unknown.push(nickname);
+    }
+
+    // Un pseudo inconnu qui est en fait un reconnu mal découpé n'est pas reproposé.
+    const recognizedNames = [...players.values()].map((p) => p.read).concat([...guests.values()].map((g) => g.nickname));
+    const unknownFiltered = unknown
+      .filter((nickname) => !recognizedNames.some((name) => nameSimilarity(name, nickname) >= 0.9))
+      .slice(0, 30);
+
+    if (players.size === 0 && guests.size === 0 && unknownFiltered.length === 0) {
+      return { ok: false, message: PHOTO_ERROR_MESSAGES.not_a_list };
+    }
+
+    const absent = [
+      ...users
+        .filter((u) => isInGameQueue(u, game) && !players.has(u.id))
+        .map((u) => ({ kind: "player" as const, id: u.id, name: u.displayName })),
+      ...knownGuests
+        .filter((g) => g.isAvailableForMix && !guests.has(g.id))
+        .map((g) => ({ kind: "guest" as const, id: g.id, name: g.nickname })),
+    ];
+
+    return { ok: true, players: [...players.values()], guests: [...guests.values()], unknown: unknownFiltered, absent };
+  } catch (error) {
+    await logServerError("GROUP_PREVIEW_ERROR", error, { userId: admin.id });
+    return { ok: false, message: "Erreur serveur pendant la lecture. Réessaie." };
+  }
+}
+
 export async function syncQueueFromGroupList(formData: FormData): Promise<GroupSyncResult> {
   const admin = await requireMixManager();
   if (!admin) return { ok: false, message: "Tu n’as pas les droits pour gérer les mix." };
@@ -112,38 +269,25 @@ export async function syncQueueFromGroupList(formData: FormData): Promise<GroupS
   const inQueue = { [queueField]: true } as Prisma.UserWhereInput;
 
   try {
-    const read = await readNames(admin.id, formData);
+    const selection = parseSelection(formData.get("selection"));
+    const read: { ok: true; names: string[]; source: "photo" | "text" } | { ok: false; message: string } = selection
+      ? { ok: true, names: [], source: "photo" }
+      : await readNames(admin.id, formData);
     if (!read.ok) return read;
 
     const names = read.names.slice(0, MAX_NAMES);
     // Garde-fou : une lecture vide viderait toute la file.
-    if (names.length === 0) {
+    if (!selection && names.length === 0) {
       return {
         ok: false,
         message: read.source === "photo" ? PHOTO_ERROR_MESSAGES.not_a_list : "Aucun pseudo trouvé dans la liste collée.",
       };
     }
+    if (selection && selection.playerIds.length + selection.guestIds.length + selection.newGuests.length === 0) {
+      return { ok: false, message: "Coche au moins un joueur avant de mettre la file à jour." };
+    }
 
-    const [users, knownGuests] = await Promise.all([
-      db.user.findMany({
-        where: { status: "ACTIVE", registrationStatus: "APPROVED" },
-        select: {
-          id: true,
-          displayName: true,
-          username: true,
-          warzoneUsername: true,
-          activisionId: true,
-          discordUsername: true,
-          ...MIX_QUEUE_FLAGS_SELECT,
-        },
-      }),
-      db.tempPlayer.findMany({
-        where: { game },
-        select: { id: true, nickname: true, isAvailableForMix: true },
-        orderBy: { updatedAt: "desc" },
-        take: 500,
-      }),
-    ]);
+    const [users, knownGuests] = await loadMatchables(game);
 
     const userById = new Map(users.map((u) => [u.id, u]));
     const presentUserIds = new Set<string>();
@@ -153,25 +297,40 @@ export async function syncQueueFromGroupList(formData: FormData): Promise<GroupS
     const nicknamesToCreate: string[] = [];
     const seenNicknames = new Set<string>();
 
-    for (const match of matchDetectedNames(names, users, knownGuests)) {
-      if (match.kind === "PLAYER") {
-        presentUserIds.add(match.playerId);
-        if (match.confidence === "PROBABLE") {
-          toCheck.push({ raw: match.raw, name: userById.get(match.playerId)?.displayName ?? match.raw });
-        }
-        continue;
-      }
-      if (match.guestId) {
-        keptGuestIds.add(match.guestId);
-        continue;
-      }
-      const nickname = match.nickname.replace(/\s+/g, " ").trim().slice(0, 40);
+    const addNewGuest = (rawNickname: string) => {
+      const nickname = rawNickname.replace(/\s+/g, " ").trim().slice(0, 40);
       const key = normalizeName(nickname);
-      if (nickname.length < 2 || key.length < 2 || seenNicknames.has(key)) continue;
+      if (nickname.length < 2 || key.length < 2 || seenNicknames.has(key)) return;
       seenNicknames.add(key);
       // Rocket League : un invité sans rang bloquerait la génération.
       if (game === "ROCKET_LEAGUE") needRank.push(nickname);
       else nicknamesToCreate.push(nickname);
+    };
+
+    if (selection) {
+      // Choix déjà vérifiés par l'admin : on applique tel quel.
+      for (const id of selection.playerIds) if (userById.has(id)) presentUserIds.add(id);
+      for (const id of selection.guestIds) if (knownGuests.some((g) => g.id === id)) keptGuestIds.add(id);
+      for (const nickname of selection.newGuests) {
+        const existing = knownGuests.find((g) => nameSimilarity(g.nickname, nickname) >= 0.97);
+        if (existing) keptGuestIds.add(existing.id);
+        else addNewGuest(nickname);
+      }
+    } else {
+      for (const match of matchDetectedNames(names, users, knownGuests)) {
+        if (match.kind === "PLAYER") {
+          presentUserIds.add(match.playerId);
+          if (match.confidence === "PROBABLE") {
+            toCheck.push({ raw: match.raw, name: userById.get(match.playerId)?.displayName ?? match.raw });
+          }
+          continue;
+        }
+        if (match.guestId) {
+          keptGuestIds.add(match.guestId);
+          continue;
+        }
+        addNewGuest(match.nickname);
+      }
     }
 
     const userIds = [...presentUserIds];
@@ -225,7 +384,7 @@ export async function syncQueueFromGroupList(formData: FormData): Promise<GroupS
       actorLabel: `${admin.name} (@${admin.username})`,
       metadata: {
         game: mixGameFromKey(game).label,
-        source: read.source === "photo" ? "photo" : "liste collée",
+        source: selection ? "photo (lecture gratuite)" : read.source === "photo" ? "photo" : "liste collée",
         total,
         ajoutés: [...addedUsers.map((u) => u.displayName), ...guests].join(", ") || "—",
         retirés: removed.join(", ") || "—",

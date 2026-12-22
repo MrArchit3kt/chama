@@ -5,9 +5,11 @@ import { NextConfig } from "next";
 // production garde une CSP sans 'unsafe-eval'.
 const isDev = process.env.NODE_ENV === "development";
 
+// 'wasm-unsafe-eval' : autorise seulement WebAssembly (pas eval() en JS),
+// pour la lecture gratuite de la photo du groupe (Tesseract, /ocr/...).
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
   // blob: = aperçus locaux des photos/vidéos choisies avant de publier sur le fil.
   "img-src 'self' data: blob: https:",
