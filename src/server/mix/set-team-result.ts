@@ -24,13 +24,13 @@ const GAME_TO_PATH: Record<string, string> = {
  */
 export async function setTeamResult(formData: FormData) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const teamId = String(formData.get("teamId") ?? "").trim();
   const result = String(formData.get("result") ?? "").trim();
 
   if (!teamId || !["WIN", "LOSS", "CLEAR"].includes(result)) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const team = await db.team.findUnique({
@@ -41,9 +41,9 @@ export async function setTeamResult(formData: FormData) {
     },
   });
 
-  if (!team) redirect("/dashboard");
+  if (!team) redirect("/");
 
-  const backPath = GAME_TO_PATH[team.session.game] ?? "/dashboard";
+  const backPath = GAME_TO_PATH[team.session.game] ?? "/equipes";
   const backUrl = `${backPath}?session=${team.session.id}`;
 
   try {

@@ -148,7 +148,7 @@ async function getRanking(gameModeId: string): Promise<RankingRow[]> {
 
 export default async function PointsPage() {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const gameModes = await db.scoreGameMode.findMany({
     where: { isActive: true },

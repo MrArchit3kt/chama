@@ -51,7 +51,7 @@ export default async function AdminPointsPage({
   searchParams: Promise<{ error?: string; success?: string; deleted?: string; toggled?: string }>;
 }) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const canConfig = hasAdminPermission(admin.role, admin.adminPermissions, "points.config");
 

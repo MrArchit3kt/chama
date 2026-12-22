@@ -80,8 +80,8 @@ export default async function BanniPage({
   searchParams: Promise<{ error?: string; success?: string }>;
 }) {
   const user = await getSessionUser();
-  if (!user) redirect("/login");
-  if (user.status !== "BANNED") redirect("/acceuil");
+  if (!user) redirect("/");
+  if (user.status !== "BANNED") redirect("/");
 
   const ban = await db.ban.findFirst({
     where: { targetUserId: user.id, status: "ACTIVE" },

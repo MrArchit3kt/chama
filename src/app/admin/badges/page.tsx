@@ -30,7 +30,7 @@ export default async function AdminBadgesPage({
   searchParams: Promise<{ error?: string; success?: string; deleted?: string }>;
 }) {
   const admin = await requireAdmin("badges");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(sp.error);

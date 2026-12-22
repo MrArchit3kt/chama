@@ -1,16 +1,15 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 
 // ⚠️ Defense-in-depth : NextAuth valide déjà les callbackUrl côté serveur
 // (redirect callback par défaut, restreint au même domaine), mais on
 // s'assure aussi côté client que ce n'est jamais utilisé pour rediriger
 // vers un autre site — un chemin commençant par "//" est en fait une URL
 // absolue (protocole implicite) que le navigateur suit comme externe.
-function isSafeCallbackPath(value: string | null): value is string {
+export function isSafeCallbackPath(value: string | null | undefined): value is string {
   return Boolean(value) && value!.startsWith("/") && !value!.startsWith("//");
 }
 
@@ -18,22 +17,22 @@ function isSafeCallbackPath(value: string | null): value is string {
  * result.url (renvoyé par signIn({ redirect: false })) est une URL absolue
  * construite par le redirect callback de NextAuth (déjà restreinte au même
  * domaine par défaut). On revérifie ici que l'origine correspond bien à la
- * page courante avant de l'utiliser, et on retombe sur "/profil" sinon.
+ * page courante avant de l'utiliser, et on retombe sur "/" sinon.
  */
 function resolveSafeDestination(url: string | null | undefined): string {
-  if (!url) return "/profil";
+  if (!url) return "/";
 
   try {
     const parsed = new URL(url, window.location.origin);
     return parsed.origin === window.location.origin
       ? `${parsed.pathname}${parsed.search}${parsed.hash}`
-      : "/profil";
+      : "/";
   } catch {
-    return "/profil";
+    return "/";
   }
 }
 
-function getLoginErrorMessage(error?: string | null) {
+export function getLoginErrorMessage(error?: string | null) {
   switch (error) {
     case "ACCOUNT_PENDING_APPROVAL":
       return "Ton compte est en attente de validation par un admin.";
@@ -46,20 +45,16 @@ function getLoginErrorMessage(error?: string | null) {
     case "RATE_LIMITED":
       return "Trop de tentatives de connexion depuis ta connexion. Réessaie dans quelques minutes.";
     case "CredentialsSignin":
-      return "Identifiants invalides.";
+      return "Email ou mot de passe incorrect.";
     default:
-      return "Identifiants invalides ou compte inaccessible.";
+      return "Email ou mot de passe incorrect.";
   }
 }
 
-export function LoginForm() {
+export function LoginForm({ callbackUrl }: { callbackUrl?: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
-
-  const registered = searchParams.get("registered") === "1";
-  const requestedCallbackUrl = searchParams.get("callbackUrl");
-  const callbackUrl = isSafeCallbackPath(requestedCallbackUrl) ? requestedCallbackUrl : "/profil";
+  const destination = isSafeCallbackPath(callbackUrl) ? callbackUrl : "/";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -74,7 +69,7 @@ export function LoginForm() {
         email,
         password,
         redirect: false,
-        callbackUrl,
+        callbackUrl: destination,
       });
 
       if (!result) {
@@ -93,61 +88,45 @@ export function LoginForm() {
   };
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <div>
-        <label className="mb-2 block text-sm font-semibold text-white">
-          Email
-        </label>
+    <form onSubmit={onSubmit} className="grid gap-3">
+      <label className="grid gap-1.5">
+        <span className="text-sm font-semibold text-white">Email</span>
         <input
           name="email"
           type="email"
           required
+          autoComplete="email"
+          inputMode="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="ton@email.com"
           className="w-full px-4 py-3"
         />
-      </div>
+      </label>
 
-      <div>
-        <label className="mb-2 block text-sm font-semibold text-white">
-          Mot de passe
-        </label>
+      <label className="grid gap-1.5">
+        <span className="text-sm font-semibold text-white">Mot de passe</span>
         <input
           name="password"
           type="password"
           required
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Ton mot de passe"
           className="w-full px-4 py-3"
         />
-      </div>
+      </label>
 
-      {registered ? (
-        <p className="text-sm font-medium text-emerald-400">
-          Compte créé. Il doit maintenant être validé par un admin avant que tu puisses te connecter.
+      {errorMessage ? (
+        <p className="text-sm font-medium text-rose-400" role="alert">
+          {errorMessage}
         </p>
       ) : null}
 
-      {errorMessage ? (
-        <p className="text-sm font-medium text-rose-400">{errorMessage}</p>
-      ) : null}
-
-      <button
-        type="submit"
-        disabled={isPending}
-        className="neon-button w-full px-4 py-3 disabled:opacity-70"
-      >
-        {isPending ? "Connexion..." : "Connexion"}
+      <button type="submit" disabled={isPending} className="neon-button mt-1 w-full px-4 py-3.5">
+        {isPending ? "Connexion…" : "Se connecter"}
       </button>
-
-      <p className="neon-text-muted mt-5 text-sm">
-        Pas encore de compte ?{" "}
-        <Link href="/register" className="font-semibold text-cyan-300">
-          S’inscrire
-        </Link>
-      </p>
     </form>
   );
 }

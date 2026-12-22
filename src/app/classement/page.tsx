@@ -20,7 +20,7 @@ function monthLabel(date: Date) {
 
 export default async function ClassementPage() {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const now = new Date();
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);

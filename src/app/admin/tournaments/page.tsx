@@ -66,7 +66,7 @@ export default async function AdminTournamentsPage({
   searchParams: Promise<{ error?: string; success?: string; deleted?: string }>;
 }) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const canManage = hasAdminPermission(admin.role, admin.adminPermissions, "points.board");
 

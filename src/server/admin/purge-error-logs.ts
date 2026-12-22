@@ -8,7 +8,7 @@ import { logServerError } from "@/lib/log-error";
 /** Vide entièrement l'historique des erreurs journalisées. */
 export async function purgeErrorLogs() {
   const admin = await requireAdmin();
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   try {
     await db.errorLog.deleteMany({});

@@ -6,6 +6,7 @@ import { db } from "@/lib/prisma";
 import { requireAdmin } from "@/server/auth/session";
 import { logServerError } from "@/lib/log-error";
 import { hasAdminPermission } from "@/lib/admin-permissions";
+import { mixQueueReturnUrl } from "@/lib/mix-games";
 
 type MixGame = "WARZONE" | "WARZONE_RANKED" | "BO7" | "ROCKET_LEAGUE" | "VERSUS";
 
@@ -37,17 +38,9 @@ function isNextRedirectError(error: unknown) {
   );
 }
 
-function backTo(game: MixGame): string {
-  if (game === "WARZONE") return "/admin/mix/warzone";
-  if (game === "WARZONE_RANKED") return "/admin/mix/warzone-ranked";
-  if (game === "BO7") return "/admin/mix/bo7";
-  if (game === "VERSUS") return "/admin/mix/versus";
-  return "/admin/mix/rocket-league";
-}
-
 export async function createTempPlayer(formData: FormData) {
   const admin = await requireAdmin("mix");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const rawGame = String(formData.get("game") ?? "WARZONE").trim().toUpperCase();
   const game: MixGame =
@@ -60,9 +53,11 @@ export async function createTempPlayer(formData: FormData) {
           : rawGame === "VERSUS"
             ? "VERSUS"
             : "WARZONE";
+  const returnTo = formData.get("returnTo");
+  const back = (query: string) => mixQueueReturnUrl(game, returnTo, query);
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "mix.manage")) {
-    redirect(`${backTo(game)}?error=forbidden`);
+    redirect(back("error=forbidden"));
   }
 
   const parsed = createTempPlayerSchema.safeParse({
@@ -74,7 +69,7 @@ export async function createTempPlayer(formData: FormData) {
   });
 
   if (!parsed.success) {
-    redirect(`${backTo(game)}?error=validation`);
+    redirect(back("error=validation"));
   }
 
   const nickname = parsed.data.nickname.trim();
@@ -82,7 +77,7 @@ export async function createTempPlayer(formData: FormData) {
 
   // ✅ RL : impose rang si les invités participent au mix RL
   if (game === "ROCKET_LEAGUE" && !parsed.data.rocketLeagueRank) {
-    redirect(`${backTo(game)}?error=rank_missing`);
+    redirect(back("error=rank_missing"));
   }
 
   try {
@@ -97,7 +92,7 @@ export async function createTempPlayer(formData: FormData) {
     });
 
     if (existingTempPlayer) {
-      redirect(`${backTo(game)}?error=nickname_taken`);
+      redirect(back("error=nickname_taken"));
     }
 
     // Collision avec un user existant (global)
@@ -113,25 +108,48 @@ export async function createTempPlayer(formData: FormData) {
     });
 
     if (existingUser) {
-      redirect(`${backTo(game)}?error=nickname_taken`);
+      redirect(back("error=nickname_taken"));
     }
 
-    await db.tempPlayer.create({
-      data: {
+    // Invité déjà venu (même pseudo, même jeu) : on le remet dans la file
+    // plutôt que de créer un doublon.
+    const previousGuest = await db.tempPlayer.findFirst({
+      where: {
         game,
-        nickname,
-        note,
-        isAvailableForMix: true,
-        rocketLeagueRank:
-          game === "ROCKET_LEAGUE" ? parsed.data.rocketLeagueRank! : null,
-        createdById: admin.id,
+        isAvailableForMix: false,
+        nickname: { equals: nickname, mode: "insensitive" },
       },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true },
     });
+
+    if (previousGuest) {
+      await db.tempPlayer.update({
+        where: { id: previousGuest.id },
+        data: {
+          isAvailableForMix: true,
+          ...(note ? { note } : {}),
+          ...(game === "ROCKET_LEAGUE" ? { rocketLeagueRank: parsed.data.rocketLeagueRank! } : {}),
+        },
+      });
+    } else {
+      await db.tempPlayer.create({
+        data: {
+          game,
+          nickname,
+          note,
+          isAvailableForMix: true,
+          rocketLeagueRank:
+            game === "ROCKET_LEAGUE" ? parsed.data.rocketLeagueRank! : null,
+          createdById: admin.id,
+        },
+      });
+    }
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     await logServerError("CREATE_TEMP_PLAYER_ERROR", error);
-    redirect(`${backTo(game)}?error=server`);
+    redirect(back("error=server"));
   }
 
-  redirect(`${backTo(game)}?added=1`);
+  redirect(back("added=1"));
 }

@@ -11,7 +11,7 @@ export async function closeContactRequest(formData: FormData) {
   const admin = await requireAdmin("contact");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "contact.manage")) {

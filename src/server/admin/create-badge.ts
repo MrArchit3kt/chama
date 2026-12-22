@@ -34,7 +34,7 @@ const createBadgeSchema = z.object({
 
 export async function createBadge(formData: FormData) {
   const admin = await requireAdmin("badges");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "badges.manage")) {
     redirect("/admin/badges?error=forbidden");

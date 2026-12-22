@@ -40,7 +40,7 @@ const updateIdentitySchema = z.object({
  */
 export async function updatePlayerIdentity(formData: FormData) {
   const admin = await requireAdmin("players");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "players.identity.edit")) {
     redirect("/admin/players?error=forbidden");

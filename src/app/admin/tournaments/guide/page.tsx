@@ -47,7 +47,7 @@ const toc = [
 
 export default async function TournamentGuidePage() {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   return (
     <SiteShell>

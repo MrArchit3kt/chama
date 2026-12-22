@@ -57,16 +57,16 @@ export default async function RocketLeaguePage({
   searchParams: Promise<{ error?: string; wait?: string; success?: string; removed?: string; session?: string }>;
 }) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const mixVisibility = await getMixVisibility();
-  if (!mixVisibility.ROCKET_LEAGUE) redirect("/dashboard");
+  if (!mixVisibility.ROCKET_LEAGUE) redirect("/");
 
   const user = await db.user.findUnique({
     where: { id: sessionUser.id },
     select: { id: true, isAvailableForRocketLeagueMix: true, rocketLeagueRank: true },
   });
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(sp.error, sp.wait);

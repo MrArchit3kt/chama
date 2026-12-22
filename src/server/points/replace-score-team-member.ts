@@ -26,7 +26,7 @@ function isNextRedirectError(error: unknown) {
  */
 export async function replaceScoreTeamMember(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const gameModeId = String(formData.get("gameModeId") ?? "").trim();
   const boardId = String(formData.get("boardId") ?? "").trim();

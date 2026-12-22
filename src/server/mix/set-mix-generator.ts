@@ -66,7 +66,7 @@ function redirectTo(game: MixGame, qs: string): never {
 
 export async function setMixGenerator(formData: FormData) {
   const admin = await requireAdmin("mix");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const game = gameFrom(formData.get("game")) ?? "WARZONE";
 

@@ -1,10 +1,17 @@
 import { NextConfig } from "next";
 
+// En développement seulement, React a besoin d'eval() pour ses outils de
+// débogage (sinon erreur "eval() is not supported" dans la console). La
+// production garde une CSP sans 'unsafe-eval'.
+const isDev = process.env.NODE_ENV === "development";
+
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https:",
+  // blob: = aperçus locaux des photos/vidéos choisies avant de publier sur le fil.
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
   "frame-ancestors 'none'",
@@ -28,6 +35,17 @@ const nextConfig: NextConfig = {
     serverActions: {
       bodySizeLimit: "25mb",
     },
+    // Vidéos du fil (POST /api/feed/posts, 80 Mo max) : si un proxy
+    // (middleware) est actif, Next coupe sinon le corps à 10 Mo.
+    proxyClientMaxBodySize: "100mb",
+  },
+  // La page Événements a été retirée (les annonces passent par le fil) :
+  // anciens liens, favoris et notifications renvoient vers l'accueil.
+  async redirects() {
+    return [
+      { source: "/events", destination: "/", permanent: false },
+      { source: "/admin/events", destination: "/admin", permanent: false },
+    ];
   },
   async headers() {
     return [

@@ -50,16 +50,16 @@ export default async function WarzonePage({
   searchParams: Promise<{ error?: string; wait?: string; success?: string; removed?: string; session?: string }>;
 }) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const mixVisibility = await getMixVisibility();
-  if (!mixVisibility.WARZONE) redirect("/dashboard");
+  if (!mixVisibility.WARZONE) redirect("/");
 
   const user = await db.user.findUnique({
     where: { id: sessionUser.id },
     select: { id: true, isAvailableForWarzoneMix: true },
   });
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(sp.error, sp.wait);

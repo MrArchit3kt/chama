@@ -20,7 +20,7 @@ function isNextRedirectError(error: unknown) {
  * créées — tant que le tournoi n'a pas démarré. */
 export async function leaveScoreTeam(formData: FormData) {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();
   if (!tournamentId) redirect("/points?error=validation");

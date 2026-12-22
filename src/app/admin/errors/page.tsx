@@ -24,7 +24,7 @@ export default async function AdminErrorsPage({
   searchParams: Promise<{ error?: string; purged?: string }>;
 }) {
   const admin = await requireAdmin();
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const hasError = sp.error === "server";

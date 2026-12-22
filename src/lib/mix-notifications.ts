@@ -13,12 +13,13 @@ export const GAME_LABELS: Record<string, string> = {
   VERSUS: "Versus",
 };
 
+// Les notifications mènent à la page Équipes (onglet du bas), sur le bon jeu.
 const GAME_URLS: Record<string, string> = {
-  WARZONE: "/warzone",
-  WARZONE_RANKED: "/ranked",
-  BO7: "/bo7",
-  ROCKET_LEAGUE: "/rocket-league",
-  VERSUS: "/versus",
+  WARZONE: "/equipes?jeu=warzone",
+  WARZONE_RANKED: "/equipes?jeu=ranked",
+  BO7: "/equipes?jeu=bo7",
+  ROCKET_LEAGUE: "/equipes?jeu=rocket-league",
+  VERSUS: "/equipes?jeu=versus",
 };
 
 /**
@@ -57,7 +58,7 @@ export async function notifyMixTeamsGenerated(
     const nicknameById = new Map(tempPlayers.map((t) => [t.id, t.nickname]));
 
     const gameLabel = GAME_LABELS[game] ?? game;
-    const url = GAME_URLS[game] ?? "/dashboard";
+    const url = GAME_URLS[game] ?? "/equipes";
 
     const notifications: { userId: string; message: string }[] = [];
 
@@ -95,6 +96,7 @@ export async function notifyMixTeamsGenerated(
         status: "PENDING",
         title: "Nouvelle équipe formée",
         message: n.message,
+        url,
       })),
     });
 

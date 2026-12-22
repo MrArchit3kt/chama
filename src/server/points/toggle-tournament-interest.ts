@@ -25,7 +25,7 @@ function isNextRedirectError(error: unknown) {
  */
 export async function toggleTournamentInterest(formData: FormData) {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();
   if (!tournamentId) redirect("/points?error=validation");

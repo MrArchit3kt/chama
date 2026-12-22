@@ -107,6 +107,7 @@ enum NotificationType {
   RULES_UPDATED
   TOURNAMENT_PUBLISHED
   TOURNAMENT_STARTING_SOON
+  POST_PUBLISHED
   INFO
 }
 
@@ -264,10 +265,26 @@ model SiteConfig {
   // indépendant de la file d'attente elle-même, juste pour masquer un jeu
   // qu'on ne veut pas proposer pour l'instant. Toujours vrai par défaut.
   warzoneMixEnabled       Boolean @default(true)
-  warzoneRankedMixEnabled Boolean @default(true)
+  warzoneRankedMixEnabled Boolean @default(false)
   bo7MixEnabled           Boolean @default(true)
   rocketLeagueMixEnabled  Boolean @default(true)
   versusMixEnabled        Boolean @default(true)
+
+  // ✅ Modules activables/désactivables par le SUPER_ADMIN (/admin/settings).
+  // Désactivé = retiré de la navigation (joueurs + admins) et page joueur
+  // inaccessible ; rien n'est supprimé, on peut réactiver à tout moment.
+  feedEnabled          Boolean @default(true) // fil d'actualité (accueil)
+  playerRatingsEnabled Boolean @default(true) // notes étoiles entre joueurs
+  rankingEnabled       Boolean @default(false) // /classement (peu utilisé)
+  pointsEnabled        Boolean @default(true) // /points + tournois
+  livesEnabled         Boolean @default(true) // /lives
+  gta6Enabled          Boolean @default(true) // /gta6
+  badgesEnabled        Boolean @default(true) // badges (admin + profils)
+  discordEnabled       Boolean @default(true) // salons vocaux + déplacement auto
+
+  // ✅ Inscriptions : false = le joueur entre directement sur le site après
+  // avoir accepté le règlement ; true = un admin doit valider chaque compte.
+  requireRegistrationApproval Boolean @default(false)
 
   // ✅ Délai anti-reroll entre deux générations d'un même mix (minutes),
   // voir generate-mix.ts. Réglable au cas où 20 min s'avère trop long/court.
@@ -442,6 +459,15 @@ model User {
 
   // ✅ Notifications push (navigateur/PWA)
   pushSubscriptions PushSubscription[]
+
+  // ✅ Fil d'actualité
+  posts        Post[]        @relation("PostsAuthored")
+  postLikes    PostLike[]    @relation("PostLikes")
+  postComments PostComment[] @relation("PostComments")
+
+  // ✅ Notes étoiles entre joueurs
+  ratingsGiven    PlayerRating[] @relation("RatingsGiven")
+  ratingsReceived PlayerRating[] @relation("RatingsReceived")
 
   @@index([registrationStatus])
   @@index([approvedById])
@@ -650,6 +676,9 @@ model Notification {
   title   String
   message String @db.Text
 
+  // ✅ Page à ouvrir au clic (ex. /p/<id> pour une publication du fil).
+  url String?
+
   sentAt      DateTime?
   readAt      DateTime?
   externalRef String?
@@ -678,6 +707,15 @@ model PushSubscription {
   auth      String   @db.Text
   userAgent String?
   createdAt DateTime @default(now())
+  /// Dernière fois que l'appareil a confirmé son abonnement (resynchro à l'ouverture du site).
+  lastSeenAt DateTime @default(now())
+
+  // Santé de l'abonnement, pour la page admin "Notifications" et le bouton de test.
+  lastSuccessAt DateTime?
+  lastFailureAt DateTime?
+  lastError     String?
+  /// Échecs d'affilée depuis le dernier envoi réussi.
+  failureCount  Int       @default(0)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -958,6 +996,9 @@ enum ActivityAction {
   SCORE_BOARD_REOPENED
   SCORE_TEAM_MEMBER_REPLACED
   MONTHLY_RANKING_ARCHIVED
+  MIX_POOL_SYNCED
+  POST_DELETED
+  RATING_DELETED
 }
 
 model ActivityLog {
@@ -1094,15 +1135,15 @@ enum ScoreTournamentFormat {
 }
 
 model ScoreTournament {
-  id          String                @id @default(cuid())
-  name        String
-  description String?               @db.Text
-  createdAt   DateTime              @default(now())
-  createdById String?
-  format      ScoreTournamentFormat @default(CLASSIC)
+  id                     String                @id @default(cuid())
+  name                   String
+  description            String?               @db.Text
+  createdAt              DateTime              @default(now())
+  createdById            String?
+  format                 ScoreTournamentFormat @default(CLASSIC)
   // Date à laquelle le tournoi doit se dérouler (facultative, distincte de
   // createdAt qui reflète juste le moment où l'admin l'a configuré dans le site).
-  scheduledAt DateTime?
+  scheduledAt            DateTime?
   // Horodatage du rappel "le tournoi commence bientôt" (push), pour ne
   // l'envoyer qu'une seule fois même si le job de vérification tourne
   // plusieurs fois avant le début du tournoi.
@@ -1275,4 +1316,102 @@ model ScoreEntry {
   @@unique([conditionId, teamId])
   @@unique([conditionId, teamMemberId])
   @@index([conditionId])
+}
+
+/**
+ * ===========================
+ * ✅ FIL D'ACTUALITÉ (accueil) : publications texte/photos/vidéos,
+ * likes, commentaires. Les fichiers sont stockés hors de public/ (voir
+ * src/lib/media-storage.ts) et servis par /media/... aux seuls connectés.
+ * ===========================
+ */
+
+enum PostMediaType {
+  IMAGE
+  VIDEO
+}
+
+model Post {
+  id       String @id @default(cuid())
+  authorId String
+  body     String @db.Text
+
+  // ✅ Publication admin avec notification (push + in-app) à tous les joueurs
+  notifyAll Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author   User          @relation("PostsAuthored", fields: [authorId], references: [id], onDelete: Cascade)
+  media    PostMedia[]
+  likes    PostLike[]
+  comments PostComment[]
+
+  @@index([createdAt])
+  @@index([authorId])
+}
+
+model PostMedia {
+  id       String        @id @default(cuid())
+  postId   String
+  type     PostMediaType
+  // Chemin relatif dans le stockage média (ex. "feed/2026-12/abc.jpg")
+  path     String
+  mimeType String
+  position Int           @default(0)
+
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+}
+
+model PostLike {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user User @relation("PostLikes", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId])
+}
+
+model PostComment {
+  id       String @id @default(cuid())
+  postId   String
+  authorId String
+  body     String @db.Text
+
+  createdAt DateTime @default(now())
+
+  post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author User @relation("PostComments", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+}
+
+/**
+ * ✅ Note d'un joueur par un autre (1 à 5 étoiles, comme un avis Google).
+ * Moyenne + nombre d'avis visibles par tous ; le commentaire n'est visible
+ * que des admins. Une seule note par couple (modifiable).
+ */
+model PlayerRating {
+  id      String  @id @default(cuid())
+  raterId String
+  ratedId String
+  stars   Int
+  comment String? @db.Text
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  rater User @relation("RatingsGiven", fields: [raterId], references: [id], onDelete: Cascade)
+  rated User @relation("RatingsReceived", fields: [ratedId], references: [id], onDelete: Cascade)
+
+  @@unique([raterId, ratedId])
+  @@index([ratedId])
 }

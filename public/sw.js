@@ -18,35 +18,49 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(fetch(event.request));
 });
 
-self.addEventListener("push", (event) => {
-  if (!event.data) return;
-
-  let payload;
+function readPayload(data) {
+  if (!data) return {};
   try {
-    payload = event.data.json();
+    return data.json() || {};
   } catch {
-    payload = { title: "CHAMA", body: event.data.text() };
+    try {
+      return { body: data.text() };
+    } catch {
+      return {};
+    }
   }
+}
 
+self.addEventListener("push", (event) => {
+  // Toujours afficher une notification, même sans contenu : un push
+  // "silencieux" est interdit (Safari/iPhone finit par couper l'abonnement,
+  // Chrome affiche un message générique à la place).
+  const payload = readPayload(event.data);
   const title = payload.title || "CHAMA";
   const url = payload.url || "/";
 
+  const options = {
+    body: payload.body || "Nouvelle notification sur CHAMA",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    data: { url },
+  };
+  // Même tag = la nouvelle remplace l'ancienne ; renotify refait sonner.
+  // (renotify sans tag est refusé par Chrome.)
+  if (payload.tag) {
+    options.tag = payload.tag;
+    options.renotify = true;
+  }
+
   event.waitUntil(
     (async () => {
-      await self.registration.showNotification(title, {
-        body: payload.body || "",
-        icon: "/icons/icon-192.png",
-        badge: "/icons/icon-192.png",
-        data: { url },
-      });
+      await self.registration.showNotification(title, options);
 
-      // Badge sur l'icône de l'app (PWA installée) — pas supporté partout,
-      // on ignore silencieusement si l'API n'existe pas.
+      // Pastille sur l'icône de l'app (PWA installée) — pas supporté partout.
       if ("setAppBadge" in self.navigator) {
         try {
           const clientsList = await self.clients.matchAll({ type: "window" });
-          const unreadHint = clientsList.length === 0 ? 1 : undefined;
-          if (unreadHint) await self.navigator.setAppBadge(unreadHint);
+          if (clientsList.length === 0) await self.navigator.setAppBadge(1);
         } catch {
           // ignore
         }
@@ -57,20 +71,73 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = event.notification.data?.url || "/";
+  const target = new URL(event.notification.data?.url || "/", self.location.origin).href;
 
   event.waitUntil(
     (async () => {
-      const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if ("clearAppBadge" in self.navigator) self.navigator.clearAppBadge().catch(() => {});
 
-      for (const client of clientsList) {
-        if (client.url.includes(self.location.origin) && "focus" in client) {
-          client.navigate(url);
-          return client.focus();
+      const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const ours = clientsList.filter((client) => new URL(client.url).origin === self.location.origin);
+
+      const exact = ours.find((client) => client.url === target);
+      if (exact && "focus" in exact) return exact.focus();
+
+      for (const client of ours) {
+        // navigate() échoue sur un onglet que ce service worker ne contrôle
+        // pas encore : dans ce cas on ouvre simplement une nouvelle fenêtre.
+        try {
+          if ("navigate" in client) {
+            const navigated = await client.navigate(target);
+            if (navigated) return navigated.focus();
+          }
+        } catch {
+          // on essaie autrement
         }
       }
 
-      return self.clients.openWindow(url);
+      return self.clients.openWindow(target);
     })(),
+  );
+});
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+// Le navigateur renouvelle parfois l'abonnement de lui-même (expiration,
+// mise à jour...). Sans ça le serveur garderait l'ancien et le joueur ne
+// recevrait plus rien sans le savoir : on se réabonne et on prévient le site.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const oldEndpoint = event.oldSubscription ? event.oldSubscription.endpoint : null;
+      let subscription = event.newSubscription || (await self.registration.pushManager.getSubscription());
+
+      if (!subscription) {
+        let key = event.oldSubscription?.options?.applicationServerKey || null;
+        if (!key) {
+          const response = await fetch("/api/push/public-key", { cache: "no-store" });
+          const data = await response.json();
+          key = data.key ? urlBase64ToUint8Array(data.key) : null;
+        }
+        if (!key) return;
+        subscription = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      }
+
+      await fetch("/api/push/subscription", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: subscription.toJSON(), oldEndpoint }),
+      });
+    })().catch(() => {
+      // Échec : la resynchro à la prochaine ouverture du site (PushSync) rattrapera.
+    }),
   );
 });

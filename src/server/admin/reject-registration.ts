@@ -12,7 +12,7 @@ export async function rejectRegistration(formData: FormData) {
   const admin = await requireAdmin("registrations");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "registrations.reject")) {

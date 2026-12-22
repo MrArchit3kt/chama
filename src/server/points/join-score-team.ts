@@ -26,7 +26,7 @@ function isNextRedirectError(error: unknown) {
  */
 export async function joinScoreTeam(formData: FormData) {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const teamId = String(formData.get("teamId") ?? "").trim();
   if (!teamId) redirect("/points?error=validation");

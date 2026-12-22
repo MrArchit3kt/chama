@@ -11,7 +11,7 @@ export async function toggleUserRole(formData: FormData) {
   const admin = await requireAdmin();
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const userId = String(formData.get("userId") ?? "").trim();

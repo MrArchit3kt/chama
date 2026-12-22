@@ -35,7 +35,7 @@ const updateConditionSchema = z.object({
  */
 export async function updateCondition(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "points.config")) {
     redirect("/admin/points?error=forbidden");

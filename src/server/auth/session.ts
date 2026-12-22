@@ -30,6 +30,8 @@ type SessionUser = {
   status: string;
   registrationStatus: string;
   adminPermissions: string[];
+  /** false tant que le joueur n'a pas accepté le règlement (voir /bienvenue). */
+  hasAcceptedRules: boolean;
 };
 
 async function resolveSessionUser(): Promise<SessionUser | null> {
@@ -56,6 +58,7 @@ async function resolveSessionUser(): Promise<SessionUser | null> {
       status: true,
       registrationStatus: true,
       adminPermissions: true,
+      acceptedRulesAt: true,
     },
   });
 
@@ -126,6 +129,7 @@ async function resolveSessionUser(): Promise<SessionUser | null> {
     status,
     registrationStatus: dbUser.registrationStatus,
     adminPermissions: dbUser.adminPermissions,
+    hasAcceptedRules: Boolean(dbUser.acceptedRulesAt),
   };
 }
 
@@ -156,6 +160,12 @@ export async function requireAuth() {
 
     if (user.status === "BANNED") {
       redirect("/banni");
+    }
+
+    // ✅ Étape obligatoire après l'inscription : accepter le règlement
+    // avant d'entrer sur le site (une seule fois).
+    if (!user.hasAcceptedRules) {
+      redirect("/bienvenue");
     }
 
     return user;

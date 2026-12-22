@@ -2,91 +2,100 @@
 
 import { useEffect, useState } from "react";
 import { Bell, X } from "lucide-react";
-import { subscribeToPush } from "@/server/notifications/subscribe-push";
+import {
+  PUSH_NEEDS_CLICK_EVENT,
+  getLocalSubscription,
+  isSnoozed,
+  readPushEnvironment,
+  setPushPromptOpen,
+  snooze,
+  syncPushSubscription,
+} from "@/lib/push-client";
 
-const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-const DISMISS_KEY = "chama_push_prompt_dismissed";
-
-function urlBase64ToUint8Array(base64String: string) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
-  const rawData = atob(base64);
-  return Uint8Array.from([...rawData].map((char) => char.charCodeAt(0)));
-}
+const SNOOZE_KEY = "chama_push_prompt_dismissed";
 
 /**
- * Bannière proactive qui propose d'activer les notifications push, plutôt
- * que d'attendre que le joueur pense à aller la chercher dans /profil (voir
- * PushOptIn). Un navigateur ne permet jamais un abonnement 100% silencieux
- * — il faut toujours un clic + l'autorisation du système — donc l'objectif
- * ici est juste de maximiser les chances que ce clic ait lieu.
- *
- * Ne s'affiche qu'une fois par appareil/navigateur (mémorisé en
- * localStorage, pas côté compte : l'abonnement lui-même est propre à
- * chaque appareil, ça n'aurait pas de sens de cesser de le proposer
- * partout juste parce qu'il a été activé — ou refusé — ailleurs).
+ * Bannière qui propose d'activer les notifications push sur cet appareil.
+ * Un navigateur n'accepte jamais d'abonnement 100 % silencieux (il faut un
+ * clic + l'autorisation du système) : le but est de maximiser ce clic.
+ * - "Plus tard" la masque 7 jours (et non plus pour toujours) ;
+ * - elle revient aussi quand un réabonnement automatique a besoin d'un clic
+ *   (PushSync, Safari) ;
+ * - iPhone hors appli écran d'accueil : c'est InstallAppPrompt qui guide.
  */
-export function PushOptInPrompt() {
+export function PushOptInPrompt({ vapidPublicKey }: { vapidPublicKey: string | null }) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!vapidPublicKey) return;
     let cancelled = false;
 
-    async function check() {
-      if (
-        !VAPID_PUBLIC_KEY ||
-        typeof window === "undefined" ||
-        !("serviceWorker" in navigator) ||
-        !("PushManager" in window) ||
-        localStorage.getItem(DISMISS_KEY) === "1" ||
-        Notification.permission === "denied"
-      ) {
-        return;
-      }
-
+    function canPrompt() {
       try {
-        const registration = await navigator.serviceWorker.register("/sw.js");
-        const existing = await registration.pushManager.getSubscription();
-        if (!existing && !cancelled) setVisible(true);
+        return readPushEnvironment().kind === "ok" && Notification.permission !== "denied" && !isSnoozed(SNOOZE_KEY);
       } catch {
-        // Navigateur mal supporté ou erreur d'enregistrement : on ne
-        // propose simplement rien plutôt que de faire échouer la page.
+        return false;
       }
     }
 
-    check();
+    async function check() {
+      if (!canPrompt()) return;
+      try {
+        const existing = await getLocalSubscription();
+        // Permission déjà accordée : PushSync se charge de réabonner sans clic.
+        if (!existing && Notification.permission === "default" && !cancelled) setVisible(true);
+      } catch {
+        // service worker indisponible : on ne propose rien
+      }
+    }
+
+    function onNeedsClick() {
+      if (canPrompt() && !cancelled) setVisible(true);
+    }
+
+    void check();
+    window.addEventListener(PUSH_NEEDS_CLICK_EVENT, onNeedsClick);
     return () => {
       cancelled = true;
+      window.removeEventListener(PUSH_NEEDS_CLICK_EVENT, onNeedsClick);
     };
-  }, []);
+  }, [vapidPublicKey]);
 
-  function dismiss() {
-    localStorage.setItem(DISMISS_KEY, "1");
+  useEffect(() => {
+    if (!visible) return;
+    setPushPromptOpen(true);
+    return () => setPushPromptOpen(false);
+  }, [visible]);
+
+  function later() {
+    snooze(SNOOZE_KEY, 7);
     setVisible(false);
   }
 
   async function enable() {
-    if (!VAPID_PUBLIC_KEY) return;
+    if (!vapidPublicKey) return;
     setBusy(true);
+    setError(null);
 
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        dismiss();
+        snooze(SNOOZE_KEY, permission === "denied" ? 30 : 3);
+        setVisible(false);
         return;
       }
 
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-      });
-
-      await subscribeToPush(subscription.toJSON(), navigator.userAgent);
-      dismiss();
+      const result = await syncPushSubscription(vapidPublicKey, { subscribeIfMissing: true });
+      if (result.status === "on") {
+        snooze(SNOOZE_KEY, 30);
+        setVisible(false);
+      } else {
+        setError("L’activation n’a pas abouti. Réessaie depuis ton profil (rubrique Notifications), qui t’explique quoi faire.");
+      }
     } catch {
-      dismiss();
+      setError("L’activation n’a pas abouti. Réessaie depuis ton profil (rubrique Notifications).");
     } finally {
       setBusy(false);
     }
@@ -96,39 +105,30 @@ export function PushOptInPrompt() {
 
   return (
     <div className="fixed inset-x-4 bottom-4 z-60 mx-auto max-w-md md:inset-x-auto md:right-6">
-      <div className="neon-card flex items-start gap-3 p-4 shadow-2xl">
+      <div className="neon-card neon-card-solid flex items-start gap-3 p-4 shadow-2xl">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-cyan-400/25 bg-cyan-400/10">
           <Bell className="h-5 w-5 text-cyan-300" />
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-bold text-white">Active les notifications</p>
           <p className="neon-text-muted mt-1 text-xs leading-5">
-            Sois prévenu direct quand un tournoi ou un événement est publié.
+            Sois prévenu direct quand les équipes sont générées et quand un admin publie une annonce.
           </p>
+          {error ? <p className="mt-1 text-xs leading-5 text-amber-300">{error}</p> : null}
           <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={enable}
-              disabled={busy}
-              className="neon-button px-3 py-1.5 text-xs disabled:opacity-50"
-            >
+            <button type="button" onClick={enable} disabled={busy} className="neon-button px-3 py-1.5 text-xs disabled:opacity-50">
               {busy ? "..." : "Activer"}
             </button>
             <button
               type="button"
-              onClick={dismiss}
+              onClick={later}
               className="rounded-lg border border-white/10 px-3 py-1.5 text-xs font-semibold text-white/60 transition hover:bg-white/[0.05]"
             >
               Plus tard
             </button>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label="Fermer"
-          className="shrink-0 text-white/40 hover:text-white"
-        >
+        <button type="button" onClick={later} aria-label="Fermer" className="shrink-0 text-white/40 hover:text-white">
           <X className="h-4 w-4" />
         </button>
       </div>

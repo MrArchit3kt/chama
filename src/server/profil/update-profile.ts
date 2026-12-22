@@ -75,7 +75,7 @@ export async function updateProfile(formData: FormData) {
   const user = await requireAuth();
 
   if (!user) {
-    redirect("/login");
+    redirect("/");
   }
 
   // RL rank / Warzone Ranked tier : on accepte "" => undefined

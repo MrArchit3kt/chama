@@ -7,7 +7,7 @@ import { requireAuth } from "@/server/auth/session";
 
 export default async function Gta6Page() {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   return (
     <SiteShell>

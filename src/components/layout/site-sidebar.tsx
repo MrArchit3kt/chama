@@ -1,17 +1,17 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getSessionUser } from "@/server/auth/session";
-import { mainLinks, adminLinks, adminMixLinks, superAdminLinks, MIX_PATH_VISIBILITY_KEY } from "@/lib/nav-links";
-import { getMixVisibility } from "@/lib/mix-visibility";
+import { mainLinks, adminLinks as allAdminLinks, superAdminLinks } from "@/lib/nav-links";
+import { getSiteFeatures } from "@/lib/site-features";
+import { isNavLinkVisible } from "@/lib/site-features-shared";
 
 export async function SiteSidebar() {
-  const [user, mixVisibility] = await Promise.all([getSessionUser(), getMixVisibility()]);
+  const [user, features] = await Promise.all([getSessionUser(), getSiteFeatures()]);
   const canSeeAdmin = user?.role === "ADMIN" || user?.role === "SUPER_ADMIN";
   const isSuperAdmin = user?.role === "SUPER_ADMIN";
-  const visibleMainLinks = mainLinks.filter((item) => {
-    const key = MIX_PATH_VISIBILITY_KEY[item.href];
-    return !key || mixVisibility[key];
-  });
+  // Un module désactivé (Réglages du site) disparaît aussi du menu.
+  const visibleMainLinks = mainLinks.filter((item) => isNavLinkVisible(item.href, features));
+  const adminLinks = allAdminLinks.filter((item) => isNavLinkVisible(item.href, features));
 
   return (
     <aside className="hidden w-72 shrink-0 lg:block">
@@ -19,7 +19,7 @@ export async function SiteSidebar() {
         <div className="neon-card p-5">
           <div className="mb-6 border-b border-white/5 pb-5">
             <Link
-              href="/acceuil"
+              href="/"
               className="flex items-center gap-3 transition hover:opacity-80"
               title="Retour à l’accueil"
             >
@@ -89,29 +89,6 @@ export async function SiteSidebar() {
                     >
                       <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/5 bg-white/[0.03] transition group-hover:border-pink-400/20 group-hover:bg-pink-400/[0.06]">
                         <Icon className="h-4 w-4 text-pink-300/90" />
-                      </span>
-                      <span>{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-
-              <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-[0.18em] text-white/40">
-                Gestion des mix
-              </p>
-
-              <div className="space-y-2">
-                {adminMixLinks.map((item) => {
-                  const Icon = item.icon;
-
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      className="group flex items-center gap-3 rounded-2xl border border-transparent px-4 py-3 text-sm font-medium text-white/75 transition hover:border-cyan-400/15 hover:bg-white/[0.03] hover:text-white"
-                    >
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/5 bg-white/[0.03] transition group-hover:border-cyan-400/20 group-hover:bg-cyan-400/[0.06]">
-                        <Icon className="h-4 w-4 text-cyan-300/90" />
                       </span>
                       <span>{item.label}</span>
                     </Link>

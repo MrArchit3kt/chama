@@ -28,7 +28,7 @@ export async function saveSiteConfig(formData: FormData) {
   const admin = await requireAdmin("settings");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "settings.manage")) {
@@ -53,51 +53,56 @@ export async function saveSiteConfig(formData: FormData) {
     ? Math.min(180, Math.max(0, Math.round(cooldownRaw)))
     : 20;
 
-  if (!siteName || !homeHeadline || !homeDescription) {
+  if (!siteName) {
     redirect("/admin/settings?error=validation");
   }
+
+  // Modules du site (fil, notes, classement, mix...) : seul le super admin
+  // décide de ce qui est activé. Pour un autre admin, ces cases sont
+  // ignorées et l'état actuel est conservé.
+  const isSuperAdmin = admin.role === "SUPER_ADMIN";
+  const on = (name: string) => formData.get(name) === "on";
+  const modules = isSuperAdmin
+    ? {
+        feedEnabled: on("feedEnabled"),
+        playerRatingsEnabled: on("playerRatingsEnabled"),
+        rankingEnabled: on("rankingEnabled"),
+        pointsEnabled: on("pointsEnabled"),
+        livesEnabled: on("livesEnabled"),
+        gta6Enabled: on("gta6Enabled"),
+        badgesEnabled: on("badgesEnabled"),
+        discordEnabled: on("discordEnabled"),
+        socialsEnabled: on("socialsEnabled"),
+        contactEnabled: on("contactEnabled"),
+        registrationsEnabled: on("registrationsEnabled"),
+        requireRegistrationApproval: on("requireRegistrationApproval"),
+        warzoneMixEnabled: on("warzoneMixEnabled"),
+        warzoneRankedMixEnabled: on("warzoneRankedMixEnabled"),
+        bo7MixEnabled: on("bo7MixEnabled"),
+        rocketLeagueMixEnabled: on("rocketLeagueMixEnabled"),
+        versusMixEnabled: on("versusMixEnabled"),
+      }
+    : {};
+
+  const general = {
+    siteName,
+    homeHeadline: homeHeadline || siteName,
+    homeDescription: homeDescription || "Communauté gaming",
+    homeHeroImageUrl: homeHeroImageUrl || null,
+    discordInviteUrl: discordInviteUrl || null,
+    whatsappInviteUrl: whatsappInviteUrl || null,
+    mixRegenerateCooldownMinutes,
+    theme,
+  };
 
   try {
     await db.siteConfig.upsert({
       where: { id: "main" },
-      update: {
-        siteName,
-        homeHeadline,
-        homeDescription,
-        homeHeroImageUrl: homeHeroImageUrl || null,
-        discordInviteUrl: discordInviteUrl || null,
-        whatsappInviteUrl: whatsappInviteUrl || null,
-        socialsEnabled: formData.get("socialsEnabled") === "on",
-        eventsEnabled: formData.get("eventsEnabled") === "on",
-        contactEnabled: formData.get("contactEnabled") === "on",
-        registrationsEnabled: formData.get("registrationsEnabled") === "on",
-        warzoneMixEnabled: formData.get("warzoneMixEnabled") === "on",
-        warzoneRankedMixEnabled: formData.get("warzoneRankedMixEnabled") === "on",
-        bo7MixEnabled: formData.get("bo7MixEnabled") === "on",
-        rocketLeagueMixEnabled: formData.get("rocketLeagueMixEnabled") === "on",
-        versusMixEnabled: formData.get("versusMixEnabled") === "on",
-        mixRegenerateCooldownMinutes,
-        theme,
-      },
+      update: { ...general, ...modules },
       create: {
         id: "main",
-        siteName,
-        homeHeadline,
-        homeDescription,
-        homeHeroImageUrl: homeHeroImageUrl || null,
-        discordInviteUrl: discordInviteUrl || null,
-        whatsappInviteUrl: whatsappInviteUrl || null,
-        socialsEnabled: formData.get("socialsEnabled") === "on",
-        eventsEnabled: formData.get("eventsEnabled") === "on",
-        contactEnabled: formData.get("contactEnabled") === "on",
-        registrationsEnabled: formData.get("registrationsEnabled") === "on",
-        warzoneMixEnabled: formData.get("warzoneMixEnabled") === "on",
-        warzoneRankedMixEnabled: formData.get("warzoneRankedMixEnabled") === "on",
-        bo7MixEnabled: formData.get("bo7MixEnabled") === "on",
-        rocketLeagueMixEnabled: formData.get("rocketLeagueMixEnabled") === "on",
-        versusMixEnabled: formData.get("versusMixEnabled") === "on",
-        mixRegenerateCooldownMinutes,
-        theme,
+        ...general,
+        ...modules,
       },
     });
 

@@ -45,7 +45,7 @@ const createTournamentSchema = z.object({
  */
 export async function createTournament(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "points.board")) {
     redirect("/admin/tournaments?error=forbidden");

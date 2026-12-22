@@ -34,7 +34,7 @@ export default async function AdminPermissionsPage({
   const superAdmin = await requireSuperAdmin();
 
   if (!superAdmin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const sp = (await searchParams) ?? {};

@@ -32,7 +32,7 @@ export async function excludePlayer(formData: FormData) {
   const admin = await requireAdmin("players");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   if (admin.role !== "SUPER_ADMIN") {

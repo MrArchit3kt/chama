@@ -10,7 +10,7 @@ import { db } from "@/lib/prisma";
 
 export default async function SocialsPage() {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const config = await db.siteConfig.findUnique({
     where: { id: "main" },

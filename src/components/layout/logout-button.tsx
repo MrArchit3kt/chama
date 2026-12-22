@@ -24,7 +24,7 @@ export function LogoutButton({ className }: LogoutButtonProps) {
       // on se déconnecte quand même même si cet appel échoue
     }
 
-    signOut({ callbackUrl: "/login" });
+    signOut({ callbackUrl: "/" });
   };
 
   return (

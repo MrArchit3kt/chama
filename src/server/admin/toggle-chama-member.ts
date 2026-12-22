@@ -21,7 +21,7 @@ export async function toggleChamaMember(formData: FormData) {
   const admin = await requireAdmin("players");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "players.chama.toggle")) {

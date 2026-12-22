@@ -36,7 +36,7 @@ export default async function AdminDiscordPage({
   searchParams: Promise<{ error?: string; success?: string; deleted?: string; updated?: string }>;
 }) {
   const admin = await requireAdmin("discord");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(sp.error);

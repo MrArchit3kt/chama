@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { redirect } from "next/navigation";
 import { SiteShell } from "@/components/layout/site-shell";
+import { AdminMixGameTabs } from "@/components/mix/admin-mix-tabs";
 import { requireAdmin } from "@/server/auth/session";
 import { db } from "@/lib/prisma";
 import { generateMix } from "@/server/mix/generate-mix";
@@ -70,7 +71,7 @@ export default async function AdminMixBO7Page({
   }>;
 }) {
   const admin = await requireAdmin("mix");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(sp.error);
@@ -214,6 +215,8 @@ export default async function AdminMixBO7Page({
   return (
     <SiteShell>
       <div className="grid gap-5">
+        <AdminMixGameTabs current="BO7" />
+
         <div className="neon-card p-5 md:p-6">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-pink-300/75">
             BO7 Mix (Admin)

@@ -58,7 +58,7 @@ const toc = [
 
 export default async function TutoPage() {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   return (
     <SiteShell>
@@ -103,10 +103,11 @@ export default async function TutoPage() {
             <h2 className="text-lg font-bold text-white md:text-xl">Accueil</h2>
           </div>
           <p className="neon-text-muted mt-4 text-sm leading-7">
-            La page d’accueil résume la vie de la team : image de présentation,
-            derniers événements annoncés, et boutons rapides pour accéder à ton
-            profil, aux réseaux ou pour contacter les admins. C’est le point de
-            départ à chaque connexion.
+            La page d’accueil est le point de départ à chaque connexion : ton
+            mix du jour (ton équipe, le bouton « Je suis prêt »), des cartes
+            pour aller partout sur le site, et le fil d’actualité où chacun
+            publie photos, vidéos et messages — les annonces des admins y
+            passent aussi.
           </p>
         </div>
 
@@ -188,15 +189,19 @@ export default async function TutoPage() {
             Comment marchent les files de mix ?
           </h2>
           <p className="neon-text-muted mt-3 text-sm leading-7">
-            Chaque jeu (Warzone, Ranked, BO7, Rocket League) a son propre onglet
-            dans le menu, mais ils fonctionnent tous exactement pareil :
+            Tout se passe sur la page « Équipes du jour » (menu ou carte de
+            l’accueil) : choisis le jeu en haut de la page, ils fonctionnent
+            tous exactement pareil. Avant chaque mix, un admin prend en photo
+            le groupe : les joueurs présents sont mis dans la file
+            automatiquement, il vérifie puis lance la génération.
           </p>
 
           <div className="mt-5 grid gap-4 md:grid-cols-3">
             <Step n={1} title="Rejoins la file">
-              Clique sur « Rejoindre la file » dans l’onglet du jeu qui
-              t’intéresse. Tu ne peux être que dans une seule file à la fois :
-              en rejoindre une nouvelle te retire automatiquement des autres.
+              Clique sur « Je suis prêt » pour le jeu qui t’intéresse (ou
+              laisse l’admin t’ajouter grâce à la photo du groupe). Tu ne peux
+              être que dans une seule file à la fois : en rejoindre une
+              nouvelle te retire automatiquement des autres.
             </Step>
             <Step n={2} title="Génère (si permis)">
               Le bouton « Générer les équipes » ne fonctionne que si aucun

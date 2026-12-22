@@ -19,7 +19,7 @@ function isNextRedirectError(error: unknown) {
 
 export async function updateDiscordVoiceChannel(formData: FormData) {
   const admin = await requireAdmin("discord");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "discord.manage")) {
     redirect("/admin/discord?error=forbidden");

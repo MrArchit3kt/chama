@@ -53,16 +53,16 @@ export default async function VersusPage({
   searchParams: Promise<{ error?: string; wait?: string; success?: string; removed?: string; session?: string }>;
 }) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const mixVisibility = await getMixVisibility();
-  if (!mixVisibility.VERSUS) redirect("/dashboard");
+  if (!mixVisibility.VERSUS) redirect("/");
 
   const user = await db.user.findUnique({
     where: { id: sessionUser.id },
     select: { id: true, isAvailableForVersusMix: true },
   });
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(sp.error, sp.wait);

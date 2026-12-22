@@ -21,7 +21,7 @@ function isNextRedirectError(error: unknown) {
  * format BRACKET, tant qu'il n'a pas démarré (bracket pas encore généré). */
 export async function addBracketTeam(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();
   if (!tournamentId) redirect("/admin/tournaments?error=validation");
