@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { db } from "@/lib/prisma";
 import { requireAuth } from "@/server/auth/session";
+import { mixGameFromKey } from "@/lib/mix-games";
 
 const ALLOWED = ["WARZONE", "WARZONE_RANKED", "BO7", "ROCKET_LEAGUE", "VERSUS"] as const;
 type MixGame = (typeof ALLOWED)[number];
@@ -13,7 +14,10 @@ function gameFrom(v: unknown): MixGame | null {
   return (ALLOWED as readonly string[]).includes(g) ? (g as MixGame) : null;
 }
 
-function backTo(game: MixGame) {
+// `toHome` : bouton "Je suis prêt" de l'accueil ou de la page Équipes -> on
+// y revient, sur le même jeu (?jeu=), au lieu de la page détaillée du jeu.
+function backTo(game: MixGame, toHome: string | null = null) {
+  if (toHome) return `${toHome}?jeu=${mixGameFromKey(game).slug}&`;
   if (game === "WARZONE") return "/warzone";
   if (game === "WARZONE_RANKED") return "/ranked";
   if (game === "BO7") return "/bo7";
@@ -23,10 +27,12 @@ function backTo(game: MixGame) {
 
 export async function toggleGameQueue(formData: FormData) {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const game = gameFrom(formData.get("game"));
   if (!game) redirect("/profil?error=server");
+  const returnTo = formData.get("returnTo");
+  const toHome = returnTo === "home" ? "/" : returnTo === "equipes" ? "/equipes" : null;
 
   const me = await db.user.findUnique({
     where: { id: user.id },
@@ -43,7 +49,7 @@ export async function toggleGameQueue(formData: FormData) {
   });
 
   if (!me || me.status !== "ACTIVE" || me.registrationStatus !== "APPROVED") {
-    redirect(`${backTo(game)}?error=banned`);
+    redirect(toHome ? `${backTo(game, toHome)}error=banned` : `${backTo(game)}?error=banned`);
   }
 
   // toggle la file choisie, et coupe toutes les autres (une seule file à la fois)
@@ -70,5 +76,9 @@ export async function toggleGameQueue(formData: FormData) {
     },
   });
 
-  redirect(`${backTo(game)}?success=1`);
+  redirect(
+    toHome
+      ? `${backTo(game, toHome)}queue=${nextGlobal ? "joined" : "left"}`
+      : `${backTo(game)}?success=1`,
+  );
 }

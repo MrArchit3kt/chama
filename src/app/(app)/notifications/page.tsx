@@ -1,6 +1,9 @@
 export const dynamic = "force-dynamic";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronRight } from "lucide-react";
 import { SiteShell } from "@/components/layout/site-shell";
+import { PageHeader } from "@/components/ui/page-header";
 import { requireAuth } from "@/server/auth/session";
 import { db } from "@/lib/prisma";
 
@@ -8,150 +11,111 @@ function formatDate(value: Date) {
   return new Intl.DateTimeFormat("fr-FR", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "Europe/Paris",
   }).format(value);
 }
 
 function getNotificationTypeLabel(type: string) {
   switch (type) {
     case "EVENT_PUBLISHED":
-      return "Événement publié";
+      return "Événement";
     case "EVENT_UPDATED":
       return "Événement modifié";
     case "EVENT_REMINDER":
-      return "Rappel événement";
+      return "Rappel";
     case "WARNING_RECEIVED":
-      return "Avertissement reçu";
+      return "Avertissement";
     case "BAN_APPLIED":
-      return "Ban appliqué";
+      return "Ban";
     case "BAN_LIFTED":
       return "Ban levé";
     case "RULES_UPDATED":
-      return "Règlement mis à jour";
+      return "Règlement";
+    case "POST_PUBLISHED":
+      return "Annonce";
     case "INFO":
-      return "Information";
+      return "Info";
     default:
-      return type;
+      return "Info";
   }
 }
 
-function getNotificationStatusLabel(status: string) {
-  switch (status) {
-    case "PENDING":
-      return "En attente";
-    case "SENT":
-      return "Envoyée";
-    case "FAILED":
-      return "Échec";
-    case "READ":
-      return "Lue";
-    default:
-      return status;
-  }
+/** Un lien de notification n'est suivi que s'il reste sur le site. */
+function safeUrl(url: string | null) {
+  return url && url.startsWith("/") && !url.startsWith("//") ? url : null;
 }
 
 export default async function NotificationsPage() {
   const user = await requireAuth();
 
   if (!user) {
-    redirect("/login");
+    redirect("/?callbackUrl=/notifications");
   }
 
-  await db.notification.updateMany({
-    where: {
-      userId: user.id,
-      readAt: null,
-    },
-    data: {
-      readAt: new Date(),
-      status: "READ",
-    },
+  // Lues d'abord, marquées ensuite : on peut encore signaler les nouvelles.
+  const notifications = await db.notification.findMany({
+    where: { userId: user.id },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: { id: true, title: true, message: true, type: true, createdAt: true, readAt: true, url: true },
   });
 
-  const notifications = await db.notification.findMany({
-    where: {
-      userId: user.id,
-    },
-    orderBy: {
-      createdAt: "desc",
-    },
-    take: 50,
-    select: {
-      id: true,
-      title: true,
-      message: true,
-      type: true,
-      channel: true,
-      status: true,
-      createdAt: true,
-      readAt: true,
-    },
+  await db.notification.updateMany({
+    where: { userId: user.id, readAt: null },
+    data: { readAt: new Date(), status: "READ" },
   });
 
   return (
-    <SiteShell>
-      <div className="grid gap-4 md:gap-6">
-        <div className="neon-card p-4 md:p-8">
-          <p className="text-sm font-semibold uppercase tracking-[0.18em] text-pink-300/75">
-            Alertes
-          </p>
-          <h1 className="neon-title neon-gradient-text mt-2 text-xl font-black md:mt-3 md:text-3xl">
-            Mes notifications
-          </h1>
-          <p className="neon-text-muted mt-2 hidden max-w-3xl text-sm leading-6 md:mt-4 md:block md:text-base md:leading-7">
-            Toutes les notifications non lues ont été marquées comme lues à
-            l’ouverture de cette page.
-          </p>
-        </div>
+    <SiteShell width="narrow">
+      <div className="grid gap-4">
+        <PageHeader eyebrow="Alertes" tone="pink" title="Mes notifications" description="Annonces, événements et messages de l’équipe." />
 
         {notifications.length === 0 ? (
-          <div className="neon-card p-5 md:p-8">
-            <p className="neon-text-muted text-sm">
-              Aucune notification pour le moment.
-            </p>
+          <div className="neon-card p-5">
+            <p className="neon-text-muted text-sm">Aucune alerte pour le moment.</p>
           </div>
         ) : (
-          <div className="grid gap-2 md:gap-2.5">
-            {notifications.map((notification) => (
-              <details key={notification.id} className="group neon-card relative overflow-hidden p-0">
-                <summary className="list-none cursor-pointer p-3 pr-8 md:p-4">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="neon-badge">
+          <ul className="neon-card divide-y divide-white/[0.06] overflow-hidden p-0">
+            {notifications.map((notification) => {
+              const isNew = !notification.readAt;
+              const href = safeUrl(notification.url);
+              const content = (
+                <>
+                  <span
+                    className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${isNew ? "bg-[var(--accent)]" : "bg-transparent"}`}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wide text-white/45">
                       {getNotificationTypeLabel(notification.type)}
+                      <span className="font-medium normal-case tracking-normal">· {formatDate(notification.createdAt)}</span>
                     </span>
-
-                    <span
-                      className={
-                        notification.status === "READ"
-                          ? "rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300"
-                          : "rounded-full border border-pink-400/20 bg-pink-400/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-pink-300"
-                      }
-                    >
-                      {getNotificationStatusLabel(notification.status)}
+                    <span className={`mt-0.5 block text-sm ${isNew ? "font-bold text-white" : "font-semibold text-white/85"}`}>
+                      {notification.title}
                     </span>
-                  </div>
-
-                  <p className="mt-1.5 truncate text-sm font-bold text-white md:text-base">
-                    {notification.title}
-                  </p>
-
-                  <p className="neon-text-muted mt-0.5 truncate text-xs">
-                    {formatDate(notification.createdAt)}
-                  </p>
-
-                  <span className="pointer-events-none absolute right-3 top-3 text-xs text-white/40 transition group-open:rotate-180 md:right-4 md:top-4">
-                    ▼
+                    {notification.message ? (
+                      <span className="mt-0.5 block whitespace-pre-wrap break-words text-sm text-white/60">
+                        {notification.message}
+                      </span>
+                    ) : null}
                   </span>
-                </summary>
+                  {href ? <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-white/35" /> : null}
+                </>
+              );
 
-                <div className="border-t border-white/8 px-3 pb-3 pt-3 md:px-4 md:pb-4">
-                  <p className="neon-text-muted text-xs">Canal : {notification.channel}</p>
-                  <p className="neon-text-muted mt-2 text-sm leading-6">
-                    {notification.message}
-                  </p>
-                </div>
-              </details>
-            ))}
-          </div>
+              return (
+                <li key={notification.id}>
+                  {href ? (
+                    <Link href={href} className="flex gap-3 px-4 py-3.5 hover:bg-white/[0.04]">
+                      {content}
+                    </Link>
+                  ) : (
+                    <div className="flex gap-3 px-4 py-3.5">{content}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         )}
       </div>
     </SiteShell>

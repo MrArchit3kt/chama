@@ -9,7 +9,7 @@ import { getLiveTwitchStreams, isTwitchConfigured } from "@/lib/twitch";
 
 export default async function LivesPage() {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const streamers = await db.user.findMany({
     where: {

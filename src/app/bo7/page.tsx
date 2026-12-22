@@ -50,16 +50,16 @@ export default async function BO7Page({
   searchParams: Promise<{ error?: string; wait?: string; success?: string; removed?: string; session?: string }>;
 }) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const mixVisibility = await getMixVisibility();
-  if (!mixVisibility.BO7) redirect("/dashboard");
+  if (!mixVisibility.BO7) redirect("/");
 
   const user = await db.user.findUnique({
     where: { id: sessionUser.id },
     select: { id: true, isAvailableForBO7Mix: true },
   });
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const sp = (await searchParams) ?? {};
   const errorMessage = getErrorMessage(sp.error, sp.wait);

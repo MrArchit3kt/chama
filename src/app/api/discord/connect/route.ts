@@ -9,7 +9,7 @@ const STATE_COOKIE = "discord_oauth_state";
 export async function GET() {
   const user = await getSessionUser();
   if (!user) {
-    return NextResponse.redirect(new URL("/login", process.env.NEXTAUTH_URL ?? "http://localhost:3000"));
+    return NextResponse.redirect(new URL("/", process.env.NEXTAUTH_URL ?? "http://localhost:3000"));
   }
 
   if (!isDiscordOAuthConfigured()) {

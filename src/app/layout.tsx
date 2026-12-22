@@ -5,7 +5,7 @@ import { themeDataAttr } from "@/lib/site-theme";
 
 export const metadata: Metadata = {
   title: "CHAMA Squad Manager",
-  description: "Gestion de team Warzone, mix, événements, admin et règlement.",
+  description: "Communauté CHAMA : mix, équipes du jour, fil d’actualité et règlement.",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",

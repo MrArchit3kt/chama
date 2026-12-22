@@ -1,7 +1,6 @@
 "use server";
 
 import { hash } from "bcryptjs";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { db } from "@/lib/prisma";
 import { rateLimit, getClientIp } from "@/lib/rate-limit";
@@ -17,22 +16,22 @@ const registerSchema = z
     invitedByName: z.string().trim().max(60).optional().or(z.literal("")),
     password: z.string().min(8),
     confirmPassword: z.string().min(8),
-    acceptRules: z.literal("on"),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Les mots de passe ne correspondent pas",
     path: ["confirmPassword"],
   });
 
-function isNextRedirectError(error: unknown) {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "digest" in error &&
-    typeof (error as { digest?: unknown }).digest === "string" &&
-    (error as { digest: string }).digest.startsWith("NEXT_REDIRECT")
-  );
-}
+/**
+ * Résultat renvoyé au formulaire d'inscription de l'accueil (useActionState).
+ * "created" : le client connecte aussitôt le joueur puis l'envoie sur
+ * /bienvenue (acceptation du règlement) — ou sur /approval-pending si les
+ * inscriptions doivent être validées par un admin (réglage du site).
+ */
+export type RegisterState =
+  | { status: "idle" }
+  | { status: "error"; message: string }
+  | { status: "created"; needsApproval: boolean };
 
 function normalizeBaseUsername(displayName: string) {
   // -> "Pénélope CHAMA" => "penelope_chama"
@@ -64,11 +63,23 @@ async function makeUniqueUsername(base: string) {
   return `${base}_${Date.now().toString().slice(-4)}`.slice(0, 24);
 }
 
-export async function registerUser(formData: FormData) {
+export async function registerUser(
+  _previous: RegisterState,
+  formData: FormData,
+): Promise<RegisterState> {
   const ip = await getClientIp();
   if (!rateLimit(`register:${ip}`, 5, 60 * 60 * 1000)) {
-    redirect("/register?error=rate_limit");
+    return { status: "error", message: "Trop de tentatives d’inscription. Réessaie dans un moment." };
   }
+
+  const config = await db.siteConfig.findUnique({
+    where: { id: "main" },
+    select: { registrationsEnabled: true, requireRegistrationApproval: true },
+  });
+  if (config && !config.registrationsEnabled) {
+    return { status: "error", message: "Les inscriptions sont fermées pour le moment." };
+  }
+  const needsApproval = config?.requireRegistrationApproval ?? false;
 
   const parsed = registerSchema.safeParse({
     displayName: String(formData.get("displayName") ?? ""),
@@ -77,11 +88,16 @@ export async function registerUser(formData: FormData) {
     invitedByName: String(formData.get("invitedByName") ?? ""),
     password: String(formData.get("password") ?? ""),
     confirmPassword: String(formData.get("confirmPassword") ?? ""),
-    acceptRules: formData.get("acceptRules"),
   });
 
   if (!parsed.success) {
-    redirect("/register?error=validation");
+    const mismatch = parsed.error.issues.some((issue) => issue.path[0] === "confirmPassword");
+    return {
+      status: "error",
+      message: mismatch
+        ? "Les deux mots de passe ne correspondent pas."
+        : "Formulaire incomplet : pseudo (2 caractères min.), email valide et mot de passe de 8 caractères min.",
+    };
   }
 
   const data = parsed.data;
@@ -92,7 +108,9 @@ export async function registerUser(formData: FormData) {
       where: { email: normalizedEmail },
       select: { id: true },
     });
-    if (existingEmail) redirect("/register?error=email");
+    if (existingEmail) {
+      return { status: "error", message: "Un compte existe déjà avec cet email. Connecte-toi plutôt." };
+    }
 
     const baseUsername = normalizeBaseUsername(data.displayName);
     const username = await makeUniqueUsername(baseUsername);
@@ -102,13 +120,8 @@ export async function registerUser(formData: FormData) {
     const warzoneUsername = activisionId ? activisionId : data.displayName.trim();
     const invitedByName = data.invitedByName?.trim() || null;
 
-    const activeRules = await db.rulesVersion.findFirst({
-      where: { isActive: true },
-      orderBy: { versionNumber: "desc" },
-      select: { id: true },
-    });
-
     const passwordHash = await hash(data.password, 12);
+    const now = new Date();
 
     const newUser = await db.user.create({
       data: {
@@ -120,23 +133,29 @@ export async function registerUser(formData: FormData) {
         activisionId, // ✅ optionnel
         invitedByName, // ✅ optionnel
         role: "PLAYER",
-        status: "INACTIVE",
-        registrationStatus: "PENDING",
-        acceptedRulesAt: new Date(),
-        acceptedRulesVersionId: activeRules?.id ?? null,
+        // Sans validation admin : compte actif tout de suite (le règlement
+        // reste à accepter sur /bienvenue avant d'accéder au site).
+        status: needsApproval ? "INACTIVE" : "ACTIVE",
+        registrationStatus: needsApproval ? "PENDING" : "APPROVED",
+        approvedAt: needsApproval ? null : now,
+        // Pas de pop-up "compte validé" quand il n'y a rien eu à valider.
+        approvalWelcomeSeenAt: needsApproval ? null : now,
+        acceptedRulesAt: null,
       },
     });
 
-    // ✅ Prévenir les admins qu'une inscription attend une validation
     const admins = await db.user.findMany({
       where: { role: { in: ["ADMIN", "SUPER_ADMIN"] }, status: "ACTIVE" },
       select: { id: true },
     });
 
     if (admins.length > 0) {
-      const message = invitedByName
-        ? `${newUser.displayName} (@${newUser.username}) attend une validation d’inscription. Invité par : ${invitedByName}.`
-        : `${newUser.displayName} (@${newUser.username}) attend une validation d’inscription.`;
+      const who = `${newUser.displayName} (@${newUser.username})`;
+      const invited = invitedByName ? ` Invité par : ${invitedByName}.` : "";
+      const title = needsApproval ? "Nouvelle inscription à valider" : "Nouveau joueur inscrit";
+      const message = needsApproval
+        ? `${who} attend une validation d’inscription.${invited}`
+        : `${who} vient de rejoindre le site.${invited}`;
 
       await db.notification.createMany({
         data: admins.map((admin) => ({
@@ -144,15 +163,19 @@ export async function registerUser(formData: FormData) {
           type: "INFO",
           channel: "IN_APP",
           status: "PENDING",
-          title: "Nouvelle inscription à valider",
+          title,
           message,
+          url: needsApproval ? "/admin/registrations" : "/admin/players",
         })),
       });
 
-      await sendPushToUsers(
-        admins.map((admin) => admin.id),
-        { title: "Nouvelle inscription à valider", body: message, url: "/admin/registrations" },
-      );
+      // Push seulement quand une action admin est attendue.
+      if (needsApproval) {
+        await sendPushToUsers(
+          admins.map((admin) => admin.id),
+          { title, body: message, url: "/admin/registrations" },
+        );
+      }
     }
 
     await logActivity({
@@ -162,10 +185,9 @@ export async function registerUser(formData: FormData) {
       metadata: invitedByName ? { invitedByName } : undefined,
     });
   } catch (error) {
-    if (isNextRedirectError(error)) throw error;
     await logServerError("REGISTER_ERROR", error);
-    redirect("/register?error=server");
+    return { status: "error", message: "Erreur serveur pendant la création du compte. Réessaie." };
   }
 
-  redirect("/approval-pending");
+  return { status: "created", needsApproval };
 }

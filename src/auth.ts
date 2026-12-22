@@ -29,8 +29,9 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: "jwt",
   },
+  // ✅ Plus de page de connexion séparée : le formulaire est sur l'accueil.
   pages: {
-    signIn: "/login",
+    signIn: "/",
   },
   providers: [
     CredentialsProvider({

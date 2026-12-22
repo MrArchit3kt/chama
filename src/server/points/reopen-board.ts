@@ -21,7 +21,7 @@ function isNextRedirectError(error: unknown) {
  * corriger un score ou une composition d'équipe. */
 export async function reopenBoard(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const boardId = String(formData.get("boardId") ?? "").trim();
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();

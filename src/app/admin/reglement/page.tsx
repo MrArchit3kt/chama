@@ -13,7 +13,7 @@ export default async function AdminReglementPage({
   const admin = await requireAdmin();
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const sp = (await searchParams) ?? {};

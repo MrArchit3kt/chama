@@ -32,11 +32,7 @@ export default async function ApprovalPendingPage() {
           ) : null}
 
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/login" className="neon-button px-6 py-3">
-              Retour à la connexion
-            </Link>
-
-            <Link href="/" className="neon-button-secondary px-6 py-3">
+            <Link href="/" className="neon-button px-6 py-3">
               Retour à l’accueil
             </Link>
           </div>

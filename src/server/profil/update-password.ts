@@ -20,7 +20,7 @@ const updatePasswordSchema = z
 
 export async function updatePassword(formData: FormData) {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const parsed = updatePasswordSchema.safeParse({
     currentPassword: String(formData.get("currentPassword") ?? ""),

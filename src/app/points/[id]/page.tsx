@@ -122,7 +122,7 @@ export default async function TournamentDetailPage({
   searchParams: Promise<{ error?: string; joined?: string; left?: string }>;
 }) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const { id } = await params;
   const sp = (await searchParams) ?? {};

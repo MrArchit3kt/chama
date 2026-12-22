@@ -6,12 +6,10 @@ import { useEffect, useState } from "react";
 import { Menu, X } from "lucide-react";
 import {
   mainLinks as allMainLinks,
-  adminLinks,
-  adminMixLinks,
+  adminLinks as allAdminLinks,
   superAdminLinks,
-  MIX_PATH_VISIBILITY_KEY,
-  type MixVisibility,
 } from "@/lib/nav-links";
+import { isNavLinkVisible, type SiteFeatures } from "@/lib/site-features-shared";
 
 type MobileNavProps = {
   canSeeAdmin: boolean;
@@ -20,15 +18,14 @@ type MobileNavProps = {
    * tableau de liens lui-même : il contient des icônes Lucide (des
    * fonctions), que React interdit de passer d'un composant serveur à un
    * composant client. MobileNav importe mainLinks lui-même et filtre ici. */
-  mixVisibility: MixVisibility;
+  features: SiteFeatures;
 };
 
-export function MobileNav({ canSeeAdmin, isSuperAdmin = false, mixVisibility }: MobileNavProps) {
+export function MobileNav({ canSeeAdmin, isSuperAdmin = false, features }: MobileNavProps) {
   const [open, setOpen] = useState(false);
-  const mainLinks = allMainLinks.filter((item) => {
-    const key = MIX_PATH_VISIBILITY_KEY[item.href];
-    return !key || mixVisibility[key];
-  });
+  // Un module désactivé (Réglages du site) disparaît aussi du menu.
+  const mainLinks = allMainLinks.filter((item) => isNavLinkVisible(item.href, features));
+  const adminLinks = allAdminLinks.filter((item) => isNavLinkVisible(item.href, features));
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
@@ -41,7 +38,7 @@ export function MobileNav({ canSeeAdmin, isSuperAdmin = false, mixVisibility }: 
     <>
       <div className="mb-4 flex items-center justify-between lg:hidden">
         <Link
-          href="/acceuil"
+          href="/"
           className="flex items-center gap-3 transition hover:opacity-80"
           title="Retour à l’accueil"
         >
@@ -92,7 +89,7 @@ export function MobileNav({ canSeeAdmin, isSuperAdmin = false, mixVisibility }: 
             <div className="neon-card flex h-full flex-col rounded-none rounded-r-3xl p-4">
               <div className="mb-4 flex shrink-0 items-center justify-between border-b border-white/5 pb-4">
                 <Link
-                  href="/acceuil"
+                  href="/"
                   onClick={() => setOpen(false)}
                   className="flex items-center gap-3 transition hover:opacity-80"
                   title="Retour à l’accueil"
@@ -175,30 +172,6 @@ export function MobileNav({ canSeeAdmin, isSuperAdmin = false, mixVisibility }: 
                           >
                             <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/5 bg-white/[0.03]">
                               <Icon className="h-4 w-4 text-pink-300/90" />
-                            </span>
-                            <span>{item.label}</span>
-                          </Link>
-                        );
-                      })}
-                    </div>
-
-                    <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-[0.18em] text-white/40">
-                      Gestion des mix
-                    </p>
-
-                    <div className="space-y-2">
-                      {adminMixLinks.map((item) => {
-                        const Icon = item.icon;
-
-                        return (
-                          <Link
-                            key={item.href}
-                            href={item.href}
-                            onClick={() => setOpen(false)}
-                            className="group flex items-center gap-3 rounded-2xl border border-transparent px-4 py-3 text-sm font-medium text-white/75 transition hover:border-cyan-400/15 hover:bg-white/[0.03] hover:text-white"
-                          >
-                            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/5 bg-white/[0.03]">
-                              <Icon className="h-4 w-4 text-cyan-300/90" />
                             </span>
                             <span>{item.label}</span>
                           </Link>

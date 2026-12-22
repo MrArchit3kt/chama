@@ -893,3 +893,132 @@ button {
     display: none !important;
   }
 }
+/* ===========================
+   ✅ Ajouts 2026 (fil d'actualité, équipes du jour, notes) — petites
+   classes utilitaires dans le même style néon que le reste du site.
+   Variables posées sur body (.page-wrap) pour suivre le thème choisi
+   (data-theme est sur <body>).
+   =========================== */
+
+.page-wrap {
+  --surface: 14, 12, 6;
+  --surface-2: 24, 20, 10;
+  --line: rgba(var(--theme-1-rgb), 0.16);
+  --accent: rgb(var(--theme-2-rgb));
+  --topbar-h: 0px;
+  --bottombar-h: 0px;
+}
+
+@layer components {
+  /* Icône + texte bien alignés dans les boutons (les utilitaires Tailwind
+     comme "block" gardent la priorité). */
+  .neon-button,
+  .neon-button-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+  }
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: rgba(103, 232, 249, 0.75);
+}
+
+.accent-text {
+  color: rgb(var(--theme-2-rgb));
+}
+
+.accent-soft-bg {
+  background: rgba(var(--theme-1-rgb), 0.12);
+  border: 1px solid rgba(var(--theme-1-rgb), 0.22);
+}
+
+.avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--theme-1-rgb), 0.3);
+  background: rgba(var(--theme-1-rgb), 0.12);
+  color: rgb(var(--theme-2-rgb));
+  font-weight: 800;
+  text-transform: uppercase;
+  box-shadow: 0 0 12px rgba(var(--theme-1-rgb), 0.1);
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  color: rgba(255, 246, 224, 0.78);
+  font-weight: 600;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.btn-ghost:hover {
+  color: #fff6e0;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(var(--theme-1-rgb), 0.18);
+}
+
+.btn-ghost:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.chip {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.78);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.chip:hover {
+  border-color: rgba(var(--theme-1-rgb), 0.25);
+  color: #fff;
+}
+
+.chip[data-active="true"] {
+  border-color: rgba(var(--theme-2-rgb), 0.42);
+  background: linear-gradient(135deg, rgba(var(--theme-1-rgb), 0.22), rgba(var(--theme-4-rgb), 0.16));
+  color: #fff6e0;
+  box-shadow: 0 0 16px rgba(var(--theme-1-rgb), 0.16);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Bannières flottantes (notifications, installation) : fond quasi opaque
+   pour rester lisibles au-dessus du contenu. */
+.neon-card.neon-card-solid {
+  background: linear-gradient(180deg, rgba(20, 16, 8, 0.97), rgba(10, 8, 5, 0.98));
+}

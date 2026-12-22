@@ -15,7 +15,7 @@ function siteUrl(path: string) {
 export async function GET(request: Request) {
   const user = await getSessionUser();
   if (!user) {
-    return NextResponse.redirect(siteUrl("/login"));
+    return NextResponse.redirect(siteUrl("/"));
   }
 
   const { searchParams } = new URL(request.url);

@@ -21,10 +21,10 @@ const GAME_TO_PATH: Record<string, string> = {
  */
 export async function setPlayerStats(formData: FormData) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const teamMemberId = String(formData.get("teamMemberId") ?? "").trim();
-  if (!teamMemberId) redirect("/dashboard");
+  if (!teamMemberId) redirect("/");
 
   const member = await db.teamMember.findUnique({
     where: { id: teamMemberId },
@@ -38,9 +38,9 @@ export async function setPlayerStats(formData: FormData) {
     },
   });
 
-  if (!member) redirect("/dashboard");
+  if (!member) redirect("/");
 
-  const backPath = GAME_TO_PATH[member.team.session.game] ?? "/dashboard";
+  const backPath = GAME_TO_PATH[member.team.session.game] ?? "/equipes";
   const backUrl = `${backPath}?session=${member.team.session.id}`;
 
   const killsRaw = String(formData.get("kills") ?? "").trim();

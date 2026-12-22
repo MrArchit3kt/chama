@@ -14,7 +14,7 @@ export async function createContactRequest(formData: FormData) {
   const user = await requireAuth();
 
   if (!user) {
-    redirect("/login");
+    redirect("/");
   }
 
   if (!rateLimit(`contact:${user.id}`, 10, 60 * 60 * 1000)) {

@@ -45,7 +45,7 @@ export default async function AdminRegistrationsPage({
   const admin = await requireAdmin("registrations");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const sp = (await searchParams) ?? {};

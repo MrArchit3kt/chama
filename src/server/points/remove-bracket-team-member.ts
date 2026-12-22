@@ -19,7 +19,7 @@ function isNextRedirectError(error: unknown) {
 
 export async function removeBracketTeamMember(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const memberId = String(formData.get("memberId") ?? "").trim();
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();

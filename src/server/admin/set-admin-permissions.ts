@@ -27,7 +27,7 @@ export async function setAdminPermissions(formData: FormData) {
   const superAdmin = await requireSuperAdmin();
 
   if (!superAdmin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const userId = String(formData.get("userId") ?? "").trim();

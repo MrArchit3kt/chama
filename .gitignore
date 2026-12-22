@@ -46,3 +46,6 @@ next-env.d.ts
 # fichiers uploadés à l'exécution (pas du code source)
 /public/uploads/*
 !/public/uploads/**/.gitkeep
+
+# Photos/vidéos du fil d'actualité (MEDIA_STORAGE_DIR, par défaut ./storage/media)
+/storage

@@ -15,7 +15,7 @@ export async function saveRules(formData: FormData) {
   const admin = await requireAdmin();
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const parsed = saveRulesSchema.safeParse({

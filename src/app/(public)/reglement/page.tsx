@@ -6,7 +6,7 @@ import { db } from "@/lib/prisma";
 
 export default async function RulesPage() {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const rules = await db.rulesVersion.findFirst({
     where: {

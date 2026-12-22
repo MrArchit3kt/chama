@@ -21,7 +21,7 @@ export default async function ContactPage({
   const user = await requireAuth();
 
   if (!user) {
-    redirect("/login");
+    redirect("/");
   }
 
   const sp = (await searchParams) ?? {};

@@ -2,13 +2,15 @@
 
 import { redirect } from "next/navigation";
 import { db } from "@/lib/prisma";
-import { requireAuth } from "@/server/auth/session";
+import { requireAdmin, requireAuth } from "@/server/auth/session";
+import { claimMixGeneratorIfFree } from "@/server/mix/mix-generator-claim";
 import { isDiscordBotConfigured, moveGuildMemberToVoiceChannel } from "@/lib/discord";
 import { logServerError } from "@/lib/log-error";
 import { logActivity } from "@/lib/activity-log";
 import { notifyMixTeamsGenerated, GAME_LABELS } from "@/lib/mix-notifications";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { sendPushToUsers } from "@/lib/push";
+import { mixGameFromKey } from "@/lib/mix-games";
 import {
   shuffle,
   getTeamSizesFourThree,
@@ -61,8 +63,14 @@ function gameFrom(v: unknown): MixGame | null {
 }
 
 // ✅ Routes joueur (plus les routes admin : sinon un joueur non-admin
-// se fait rebondir vers /dashboard après une génération réussie)
-function redirectToGame(game: MixGame, qs: string): never {
+// se fait rebondir vers /dashboard après une génération réussie).
+// `toHome` : génération lancée depuis l'accueil ou la page Équipes (bouton
+// joueur, synchro photo de l'admin) -> on y revient, avec le jeu dans ?jeu=.
+function redirectToGame(game: MixGame, qs: string, toHome: string | null = null): never {
+  if (toHome) {
+    redirect(`${toHome}?jeu=${mixGameFromKey(game).slug}&${qs.replace(/^\?/, "")}`);
+  }
+
   const path =
     game === "WARZONE"
       ? "/warzone"
@@ -227,6 +235,7 @@ async function runFourThreeMix(
   sessionUser: { id: string; name: string; username: string; role: string },
   isRapidRegeneration: boolean,
   minutesSincePrevious: number,
+  toHome: string | null,
 ) {
   const sessionUserId = sessionUser.id;
   const availabilityField =
@@ -254,7 +263,7 @@ async function runFourThreeMix(
   ];
 
   const sizes = getTeamSizesFourThree(pool.length);
-  if (!sizes) redirectToGame(game, "?error=invalid_count");
+  if (!sizes) redirectToGame(game, "?error=invalid_count", toHome);
 
   const shuffled = shuffle(pool);
 
@@ -342,15 +351,17 @@ async function runFourThreeMix(
     metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length },
   });
 
-  redirectToGame(game, `?success=1&session=${session.id}`);
+  redirectToGame(game, `?success=1&session=${session.id}`, toHome);
 }
 
 export async function generateMix(formData: FormData) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const game = gameFrom(formData.get("game"));
-  if (!game) redirect("/dashboard");
+  if (!game) redirect("/");
+  const returnTo = formData.get("returnTo");
+  const toHome = returnTo === "home" ? "/" : returnTo === "equipes" ? "/equipes" : null;
 
   // ✅ Lu pour TOUT le monde, SUPER_ADMIN compris : sert à la fois à
   // l'application du délai (non-SUPER_ADMIN seulement, voir plus bas) et
@@ -388,7 +399,7 @@ export async function generateMix(formData: FormData) {
 
       if (!canBypass) {
         const minutesLeft = Math.ceil((cooldownMs - elapsedSinceLastMs) / 60_000);
-        redirectToGame(game, `?error=cooldown&wait=${minutesLeft}`);
+        redirectToGame(game, `?error=cooldown&wait=${minutesLeft}`, toHome);
       }
     }
   }
@@ -417,11 +428,11 @@ export async function generateMix(formData: FormData) {
   // Auth rules
   if (lock?.selectedUserId) {
     if (lock.selectedUserId !== sessionUser.id) {
-      redirectToGame(game, "?error=locked");
+      redirectToGame(game, "?error=locked", toHome);
     }
   } else {
     if (onlineAdminsCount > 0) {
-      redirectToGame(game, "?error=no_mix_admin");
+      redirectToGame(game, "?error=no_mix_admin", toHome);
     }
 
     const me = await db.user.findUnique({
@@ -447,7 +458,7 @@ export async function generateMix(formData: FormData) {
               : !!me?.isAvailableForRocketLeagueMix;
 
     if (!inQueue) {
-      redirectToGame(game, "?error=forbidden");
+      redirectToGame(game, "?error=forbidden", toHome);
     }
   }
 
@@ -456,7 +467,7 @@ export async function generateMix(formData: FormData) {
     // WARZONE NORMAL & BO7 (mêmes règles 4/3)
     // =========================
     if (game === "WARZONE" || game === "BO7") {
-      await runFourThreeMix(game, sessionUser, isRapidRegeneration, minutesSincePrevious);
+      await runFourThreeMix(game, sessionUser, isRapidRegeneration, minutesSincePrevious, toHome);
     }
 
     // =========================
@@ -485,7 +496,7 @@ export async function generateMix(formData: FormData) {
       ];
 
       const sizes = getTeamSizesWarzoneRanked(pool.length);
-      if (!sizes) redirectToGame(game, "?error=invalid_count"); // => pas divisible par 3
+      if (!sizes) redirectToGame(game, "?error=invalid_count", toHome); // => pas divisible par 3
 
       const shuffled = shuffle(pool);
 
@@ -566,7 +577,7 @@ export async function generateMix(formData: FormData) {
         metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length },
       });
 
-      redirectToGame(game, `?success=1&session=${session.id}`);
+      redirectToGame(game, `?success=1&session=${session.id}`, toHome);
     }
 
     // =========================
@@ -576,7 +587,7 @@ export async function generateMix(formData: FormData) {
     // =========================
     if (game === "VERSUS") {
       const versusTeamSize = versusTeamSizeFromLock(lock?.versusTeamSize);
-      if (!versusTeamSize) redirectToGame(game, "?error=no_team_size");
+      if (!versusTeamSize) redirectToGame(game, "?error=no_team_size", toHome);
 
       const users = await db.user.findMany({
         where: {
@@ -600,7 +611,7 @@ export async function generateMix(formData: FormData) {
       ];
 
       const sizes = getTeamSizesVersus(pool.length, versusTeamSize);
-      if (!sizes) redirectToGame(game, "?error=invalid_count"); // => pas divisible par le format choisi
+      if (!sizes) redirectToGame(game, "?error=invalid_count", toHome); // => pas divisible par le format choisi
 
       const shuffled = shuffle(pool);
 
@@ -681,7 +692,7 @@ export async function generateMix(formData: FormData) {
         metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length },
       });
 
-      redirectToGame(game, `?success=1&session=${session.id}`);
+      redirectToGame(game, `?success=1&session=${session.id}`, toHome);
     }
 
     if (game !== "ROCKET_LEAGUE") return;
@@ -690,7 +701,7 @@ export async function generateMix(formData: FormData) {
     // ROCKET LEAGUE (strict + invités RL inclus)
     // =========================
     const requiredTeamSize = teamSizeFromLock(lock?.rocketLeagueTeamSize);
-    if (!requiredTeamSize) redirectToGame(game, "?error=no_team_size");
+    if (!requiredTeamSize) redirectToGame(game, "?error=no_team_size", toHome);
     const rlTeamSize = requiredTeamSize;
 
     const users = await db.user.findMany({
@@ -724,15 +735,15 @@ export async function generateMix(formData: FormData) {
       })),
     ];
 
-    if (pool.length < rlTeamSize) redirectToGame(game, "?error=invalid_count");
-    if (pool.some((p) => !p.rocketLeagueRank)) redirectToGame(game, "?error=rank_missing");
-    if (pool.length % rlTeamSize !== 0) redirectToGame(game, "?error=invalid_count");
+    if (pool.length < rlTeamSize) redirectToGame(game, "?error=invalid_count", toHome);
+    if (pool.some((p) => !p.rocketLeagueRank)) redirectToGame(game, "?error=rank_missing", toHome);
+    if (pool.length % rlTeamSize !== 0) redirectToGame(game, "?error=invalid_count", toHome);
 
     const teams = buildRocketLeagueTeams(
       pool.map((p) => ({ key: p.key, rocketLeagueRank: p.rocketLeagueRank! })),
       rlTeamSize,
     );
-    if (!teams) redirectToGame(game, "?error=rank_gap");
+    if (!teams) redirectToGame(game, "?error=rank_gap", toHome);
 
     const session = await db.mixSession.create({
       data: {
@@ -810,10 +821,31 @@ export async function generateMix(formData: FormData) {
       metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length },
     });
 
-    redirectToGame(game, `?success=1&session=${session.id}`);
+    redirectToGame(game, `?success=1&session=${session.id}`, toHome);
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     await logServerError("GENERATE_MIX_ERROR", error);
-    redirectToGame(game, "?error=server");
+    redirectToGame(game, "?error=server", toHome);
   }
+}
+
+/**
+ * Bouton "Générer les équipes" du panneau admin (page Équipes) : l'admin qui
+ * a préparé la file devient générateur s'il n'y en a pas encore de désigné
+ * (jamais à la place d'un autre admin), puis génération normale avec toutes
+ * les règles habituelles (délai anti-reroll, format, rangs...).
+ */
+export async function generateMixFromAdminPanel(formData: FormData) {
+  const admin = await requireAdmin("mix");
+  if (!admin) redirect("/");
+
+  const game = gameFrom(formData.get("game"));
+  if (!game) redirect("/");
+
+  if (hasAdminPermission(admin.role, admin.adminPermissions, "mix.manage")) {
+    await claimMixGeneratorIfFree(game, admin.id);
+  }
+
+  formData.set("returnTo", "equipes");
+  await generateMix(formData);
 }

@@ -32,11 +32,11 @@ export async function submitBanAppeal(formData: FormData) {
   const user = await getSessionUser();
 
   if (!user) {
-    redirect("/login");
+    redirect("/");
   }
 
   if (user.status !== "BANNED") {
-    redirect("/acceuil");
+    redirect("/");
   }
 
   if (!rateLimit(`ban-appeal:${user.id}`, 3, 60 * 60 * 1000)) {

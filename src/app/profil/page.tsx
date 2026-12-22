@@ -12,6 +12,7 @@ import { disconnectDiscord } from "@/server/profil/disconnect-discord";
 import { getBadgeIcon, getBadgeColorClasses } from "@/lib/badges";
 import { isDiscordOAuthConfigured } from "@/lib/discord";
 import { PushOptIn } from "@/components/notifications/push-opt-in";
+import { getVapidPublicKey } from "@/lib/push";
 import { InstallAppButton } from "@/components/pwa/install-app-button";
 
 function getErrorMessage(error?: string) {
@@ -82,7 +83,7 @@ export default async function ProfilePage({
   }>;
 }) {
   const sessionUser = await requireAuth();
-  if (!sessionUser) redirect("/login");
+  if (!sessionUser) redirect("/");
 
   const user = await db.user.findUnique({
     where: { id: sessionUser.id },
@@ -93,7 +94,7 @@ export default async function ProfilePage({
       },
     },
   });
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const recentMixHistory = await db.teamMember.findMany({
     where: { userId: user.id },
@@ -495,11 +496,11 @@ export default async function ProfilePage({
           <h3 className="mt-2 text-xl font-bold text-white">Notifications push</h3>
           <p className="neon-text-muted mt-2 text-sm leading-6">
             En plus des alertes visibles dans l’appli (🔔), reçois une
-            notification directement sur ton appareil dès qu’un tournoi ou un
-            événement est publié.
+            notification directement sur ton appareil quand les équipes sont
+            générées, qu’un tournoi est publié ou qu’un admin fait une annonce.
           </p>
           <div className="mt-4">
-            <PushOptIn />
+            <PushOptIn vapidPublicKey={getVapidPublicKey()} />
           </div>
         </div>
 

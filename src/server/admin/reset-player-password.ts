@@ -19,7 +19,7 @@ export async function resetPlayerPassword(formData: FormData) {
   const admin = await requireAdmin("players");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "players.password.reset")) {

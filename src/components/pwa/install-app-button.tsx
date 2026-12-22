@@ -32,10 +32,10 @@ function getManualInstructions(): string {
   const isFirefox = /firefox|fxios/i.test(ua);
 
   if (isIOS && isSafari) {
-    return "Appuie sur le bouton Partager (le carré avec une flèche vers le haut), puis « Sur l'écran d'accueil ».";
+    return "Appuie sur le bouton Partager (le carré avec une flèche vers le haut), puis « Sur l'écran d'accueil ». Indispensable sur iPhone pour recevoir les notifications.";
   }
   if (isIOS) {
-    return "Ouvre cette page dans Safari (obligatoire sur iPhone/iPad pour installer), bouton Partager → « Sur l'écran d'accueil ».";
+    return "Menu Partager → « Sur l'écran d'accueil » (sinon, ouvre cette page dans Safari). Indispensable sur iPhone pour recevoir les notifications.";
   }
   if (isFirefox) {
     return "Menu ⋮ du navigateur → « Installer » (ou « Ajouter à l'écran d'accueil » sur mobile).";
@@ -47,13 +47,19 @@ export function InstallAppButton() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installed, setInstalled] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Calculées après le montage : le serveur ne connaît pas l'appareil
+  // (sinon décalage serveur/navigateur à l'hydratation).
+  const [instructions, setInstructions] = useState("");
 
   useEffect(() => {
     // Valeur dépendante de window/navigator (indisponibles au rendu serveur)
     // — appliquée via un micro-task plutôt que directement dans le corps de
     // l'effet, pour rester dans le rendu "checking" le temps de l'hydratation
     // et éviter un mismatch serveur/client.
-    Promise.resolve().then(() => setInstalled(isStandalone()));
+    Promise.resolve().then(() => {
+      setInstalled(isStandalone());
+      setInstructions(getManualInstructions());
+    });
 
     function onBeforeInstallPrompt(event: Event) {
       event.preventDefault();
@@ -117,9 +123,11 @@ export function InstallAppButton() {
     );
   }
 
+  if (!instructions) return null;
+
   return (
     <p className="neon-text-muted text-xs leading-5">
-      Ce navigateur ne propose pas d’installation en un clic — {getManualInstructions()}
+      Ce navigateur ne propose pas d’installation en un clic — {instructions}
     </p>
   );
 }

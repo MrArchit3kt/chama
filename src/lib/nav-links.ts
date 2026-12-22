@@ -1,20 +1,14 @@
 import {
   Home,
-  Settings,
+  LayoutDashboard,
   UserCircle2,
+  UserCheck,
   Users,
-  Mail,
-  Crosshair,
-  Trophy,
-  Swords,
-  Rocket,
-  Car,
-  Radio,
-  Handshake,
+  UsersRound,
+  Shuffle,
   ScrollText,
   ShieldCheck,
-  Gem,
-  Award,
+  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 
@@ -47,35 +41,24 @@ export const MIX_PATH_VISIBILITY_KEY: Record<string, keyof MixVisibility> = {
  * Source unique pour la navigation principale et admin, utilisée à la fois
  * par la sidebar desktop et le menu mobile — évite qu'un lien ajouté d'un
  * côté soit oublié de l'autre.
+ *
+ * Volontairement court : tout le reste (jeux, points, lives, règlement...)
+ * est accessible depuis les cartes de l'accueil et l'en-tête.
  */
 export const mainLinks: NavLink[] = [
-  { href: "/acceuil", label: "Accueil", icon: Home },
-  { href: "/profil", label: "Profil", icon: UserCircle2 },
-  { href: "/warzone", label: "Décontracté", icon: Crosshair },
-  { href: "/ranked", label: "Ranked", icon: Trophy },
-  { href: "/versus", label: "Versus", icon: Handshake },
-  { href: "/bo7", label: "BO7", icon: Swords },
-  { href: "/rocket-league", label: "Rocket League", icon: Rocket },
-  { href: "/gta6", label: "GTA 6", icon: Car },
-  { href: "/lives", label: "Lives", icon: Radio },
-  { href: "/points", label: "Points", icon: Gem },
+  { href: "/", label: "Accueil", icon: Home },
+  { href: "/equipes", label: "Équipes du jour", icon: UsersRound },
+  { href: "/membres", label: "Membres", icon: Users },
+  { href: "/profil", label: "Mon profil", icon: UserCircle2 },
 ];
 
+/** Le reste de l'admin (contact, points, badges...) est sur le tableau de bord. */
 export const adminLinks: NavLink[] = [
-  { href: "/admin", label: "Admin", icon: Settings },
-  { href: "/admin/players", label: "Admin Players", icon: Users },
-  { href: "/admin/registrations", label: "Admin Inscriptions", icon: Users },
-  { href: "/admin/contact", label: "Admin Contact", icon: Mail },
-  { href: "/admin/points", label: "Admin Points", icon: Gem },
-  { href: "/admin/tournaments", label: "Admin Tournois", icon: Award },
-];
-
-export const adminMixLinks: NavLink[] = [
-  { href: "/admin/mix/warzone", label: "Mix Warzone", icon: Crosshair },
-  { href: "/admin/mix/warzone-ranked", label: "Mix Ranked", icon: Trophy },
-  { href: "/admin/mix/versus", label: "Mix Versus", icon: Handshake },
-  { href: "/admin/mix/bo7", label: "Mix BO7", icon: Swords },
-  { href: "/admin/mix/rocket-league", label: "Mix Rocket League", icon: Rocket },
+  { href: "/admin", label: "Tableau de bord", icon: LayoutDashboard },
+  { href: "/admin/mix", label: "Mix", icon: Shuffle },
+  { href: "/admin/players", label: "Joueurs", icon: Users },
+  { href: "/admin/registrations", label: "Inscriptions", icon: UserCheck },
+  { href: "/admin/settings", label: "Réglages du site", icon: SlidersHorizontal },
 ];
 
 /**

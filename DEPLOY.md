@@ -145,9 +145,10 @@ server {
   # coupe la connexion en plein upload dès qu'une image dépasse 1 Mo (ex:
   # cover d'événement) — ça se voit côté navigateur comme une erreur générique
   # "This page couldn't load, reload to try again" plutôt qu'un message
-  # propre de l'app. Alignée sur la limite Server Actions de next.config.ts
-  # (bodySizeLimit: 25mb).
-  client_max_body_size 25m;
+  # propre de l'app. 100m : vidéos du fil d'actualité (80 Mo max par vidéo,
+  # voir /api/feed/posts) ; les Server Actions restent limitées à 25 Mo
+  # (next.config.ts).
+  client_max_body_size 100m;
 
   location / {
     proxy_pass http://127.0.0.1:3010;
@@ -172,10 +173,10 @@ sudo systemctl reload nginx
 
 ⚠️ **Si le site est déjà en prod** : ce bloc n'est appliqué qu'à l'installation
 initiale. Pour corriger un site existant, éditer directement le fichier déployé
-et ajouter la ligne `client_max_body_size 25m;` dans le bloc `server{}` :
+et ajouter (ou passer à 100m) la ligne `client_max_body_size 100m;` dans le bloc `server{}` :
 ```bash
 sudo nano /etc/nginx/sites-available/chama
-# ajouter : client_max_body_size 25m;
+# ajouter : client_max_body_size 100m;
 sudo nginx -t
 sudo systemctl reload nginx
 ```
@@ -269,10 +270,11 @@ sudo -u postgres createdb chama --owner=chama
 pg_restore -U chama -h localhost -d chama /var/backups/chama/chama_AAAA-MM-JJ_HH-MM-SS.dump
 ```
 
-## 12. Notifications push (tournois / événements)
+## 12. Notifications push (mix, tournois, annonces)
 
-Notifications navigateur/PWA envoyées à la publication d'un tournoi ou
-d'un événement, + rappel "le tournoi commence bientôt". Optionnel : sans
+Notifications navigateur/PWA envoyées à la génération des équipes, à la
+publication d'un tournoi ou d'une annonce admin dans le fil, + rappel "le
+tournoi commence bientôt". Optionnel : sans
 config, le site fonctionne normalement, juste sans ces notifications (le
 bouton "Activer les notifications" du profil reste masqué).
 
@@ -290,8 +292,25 @@ VAPID_PRIVATE_KEY="<privateKey>"
 NEXT_PUBLIC_VAPID_PUBLIC_KEY="<la même valeur que VAPID_PUBLIC_KEY>"
 VAPID_SUBJECT="mailto:contact@chama-gaming.site"
 ```
-⚠️ `NEXT_PUBLIC_VAPID_PUBLIC_KEY` est lue au **build** (`pnpm build`), pas
-seulement au démarrage — rebuild nécessaire après toute modification.
+La clé publique est lue par le serveur **au démarrage** (`VAPID_PUBLIC_KEY`,
+ou à défaut `NEXT_PUBLIC_VAPID_PUBLIC_KEY`) : un simple `pm2 restart chama`
+suffit après une modification, plus besoin de rebuild.
+`NEXT_PUBLIC_VAPID_PUBLIC_KEY` reste acceptée pour les anciens `.env`.
+
+**Vérifier qui reçoit les notifications** : Admin → Site → « Notifications
+push » (`/admin/notifications`) liste par joueur ses appareils abonnés, le
+dernier envoi réussi, les erreurs, avec un bouton « Envoyer un test ».
+Chaque joueur peut aussi s'envoyer un test depuis Profil → Notifications.
+
+**Pourquoi certains joueurs ne reçoivent rien** (et ce que le site fait) :
+- iPhone : notifications possibles **uniquement** depuis l'appli ajoutée à
+  l'écran d'accueil (iOS 16.4+). Le site le détecte et guide le joueur.
+- Navigateurs intégrés (Instagram, Facebook, Snapchat…) : pas de
+  notifications, le site invite à ouvrir Safari/Chrome.
+- Abonnement renouvelé par le navigateur ou perdu : resynchronisé
+  automatiquement à l'ouverture du site et par le service worker.
+- Abonnement expiré (404/410) : supprimé au premier envoi ; échecs
+  répétés visibles sur la page admin.
 
 **Rappel "le tournoi commence bientôt"** : automatique, rien à configurer.
 `src/instrumentation.ts` lance une vérification toutes les 5 minutes
@@ -306,7 +325,35 @@ Sans `CRON_SECRET` configuré, cette route répond `501` sans rien casser
 d'autre — le rappel automatique via instrumentation.ts fonctionne quand
 même, `CRON_SECRET` ne sert qu'à cette route optionnelle en plus.
 
-## 13. Mises à jour ultérieures
+## 13. Fil d'actualité et photo du groupe (refonte 2026)
+
+**Stockage des photos/vidéos du fil** — hors du dossier du projet, pour
+qu'aucun `git pull` / `rsync` ne les efface :
+
+```bash
+sudo mkdir -p /var/lib/chama/media
+sudo chown -R $USER /var/lib/chama
+```
+
+Puis dans `.env` : `MEDIA_STORAGE_DIR=/var/lib/chama/media`. Les fichiers
+sont servis par l'app elle-même (`/media/...`, réservé aux membres
+connectés) : rien à configurer dans nginx à part `client_max_body_size 100m`
+(section 7). Penser à inclure ce dossier dans les sauvegardes.
+
+**Lecture de la photo du groupe** (optionnel) — ajouter dans `.env` :
+`ANTHROPIC_API_KEY=...` (clé créée sur console.anthropic.com). Sans clé,
+la page Équipes propose de coller la liste des pseudos à la place.
+
+**Modules** — après la mise à jour, le super admin choisit dans
+*Admin → Réglages du site* les modules actifs (fil, notes, classement,
+points, lives…) et si chaque inscription doit être validée à la main
+(désactivé par défaut : un joueur entre dès qu'il accepte le règlement).
+
+**Événements** — la page a été retirée (les annonces passent par le fil) :
+`/events` et `/admin/events` redirigent vers l'accueil. Les événements
+déjà créés restent en base, rien n'est supprimé.
+
+## 14. Mises à jour ultérieures
 
 ```bash
 cd /var/www/chama

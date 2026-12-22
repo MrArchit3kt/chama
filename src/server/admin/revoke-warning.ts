@@ -12,7 +12,7 @@ export async function revokeWarning(formData: FormData) {
   const admin = await requireAdmin("players");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "players.warning.manage")) {

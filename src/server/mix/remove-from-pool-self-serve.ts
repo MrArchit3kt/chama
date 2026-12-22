@@ -54,10 +54,10 @@ function availabilityField(game: MixGame) {
  */
 export async function removePlayerFromPoolSelfServe(formData: FormData) {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   const game = gameFrom(formData.get("game"));
-  if (!game) redirect("/dashboard");
+  if (!game) redirect("/");
 
   const allowed = await canSelfServeMix(game, user.id);
   if (!allowed) redirect(`${backTo(game)}?error=pool_forbidden`);

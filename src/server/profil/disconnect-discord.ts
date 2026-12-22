@@ -7,7 +7,7 @@ import { logServerError } from "@/lib/log-error";
 
 export async function disconnectDiscord() {
   const user = await requireAuth();
-  if (!user) redirect("/login");
+  if (!user) redirect("/");
 
   try {
     await db.user.update({

@@ -163,7 +163,7 @@ export default async function AdminPlayersPage({
   const admin = await requireAdmin("players");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const sp = (await searchParams) ?? {};

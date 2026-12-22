@@ -22,7 +22,7 @@ function isNextRedirectError(error: unknown) {
  * d'équipe). Verrouillé une fois le tournoi démarré. */
 export async function addBracketTeamMember(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const bracketTeamId = String(formData.get("bracketTeamId") ?? "").trim();
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();

@@ -19,7 +19,7 @@ function isNextRedirectError(error: unknown) {
 
 export async function revokeBadge(formData: FormData) {
   const admin = await requireAdmin("players");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   if (!hasAdminPermission(admin.role, admin.adminPermissions, "players.badge.manage")) {
     redirect("/admin/players?error=forbidden");

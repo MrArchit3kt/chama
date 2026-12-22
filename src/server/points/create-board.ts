@@ -26,7 +26,7 @@ function isNextRedirectError(error: unknown) {
  */
 export async function createBoard(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const gameModeId = String(formData.get("gameModeId") ?? "").trim();
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();

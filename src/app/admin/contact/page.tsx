@@ -65,7 +65,7 @@ export default async function AdminContactPage({
   const admin = await requireAdmin("contact");
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const sp = (await searchParams) ?? {};

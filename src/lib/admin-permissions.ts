@@ -13,7 +13,6 @@ export type AdminSection =
   | "registrations"
   | "badges"
   | "discord"
-  | "events"
   | "contact"
   | "settings"
   | "mix"
@@ -24,7 +23,6 @@ export const ADMIN_SECTIONS: { key: AdminSection; label: string }[] = [
   { key: "registrations", label: "Inscriptions" },
   { key: "badges", label: "Badges (catalogue)" },
   { key: "discord", label: "Discord" },
-  { key: "events", label: "Événements" },
   { key: "contact", label: "Contact" },
   { key: "settings", label: "Paramètres du site" },
   { key: "mix", label: "Mix (génération d'équipes)" },
@@ -45,8 +43,6 @@ export const ADMIN_PERMISSIONS = {
   "registrations.reject": { section: "registrations", label: "Refuser une inscription" },
   "badges.manage": { section: "badges", label: "Créer/supprimer un badge du catalogue" },
   "discord.manage": { section: "discord", label: "Gérer les salons vocaux" },
-  "events.manage": { section: "events", label: "Créer/modifier/supprimer un événement" },
-  "events.roster": { section: "events", label: "Gérer la composition d'équipe" },
   "contact.manage": { section: "contact", label: "Traiter les demandes de contact" },
   "settings.manage": { section: "settings", label: "Modifier la configuration du site" },
   "mix.manage": {

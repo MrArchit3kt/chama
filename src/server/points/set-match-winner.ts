@@ -24,7 +24,7 @@ function isNextRedirectError(error: unknown) {
  */
 export async function setMatchWinner(formData: FormData) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const matchId = String(formData.get("matchId") ?? "").trim();
   const tournamentId = String(formData.get("tournamentId") ?? "").trim();

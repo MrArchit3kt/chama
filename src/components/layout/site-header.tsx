@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Bell, Share2, UserCircle2, HelpCircle, Users, Shield, Mail, Trophy } from "lucide-react";
 import { getSessionUser } from "@/server/auth/session";
 import { db } from "@/lib/prisma";
+import { getSiteFeatures } from "@/lib/site-features";
 import { LogoutButton } from "@/components/layout/logout-button";
 import { HeaderActionsCarousel } from "@/components/layout/header-actions-carousel";
 import { ChristmasGarland } from "@/components/theme/christmas-garland";
@@ -14,16 +15,17 @@ const ACTION_CLASS =
   "relative flex h-11 w-[130px] shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-white/10 bg-white/[0.03] px-2 text-xs font-medium text-white transition hover:border-cyan-400/20 hover:bg-white/[0.05] md:h-12 md:w-[150px] md:px-3 md:text-sm";
 
 export async function SiteHeader() {
-  const [user, config] = await Promise.all([
+  const [user, config, features] = await Promise.all([
     getSessionUser(),
     db.siteConfig.findUnique({
       where: { id: "main" },
-      select: { socialsEnabled: true, contactEnabled: true, theme: true },
+      select: { theme: true },
     }),
+    getSiteFeatures(),
   ]);
 
-  const socialsEnabled = config?.socialsEnabled ?? true;
-  const contactEnabled = config?.contactEnabled ?? true;
+  const socialsEnabled = features.socials;
+  const contactEnabled = features.contact;
   const showChristmasGarland = config?.theme === "CHRISTMAS";
 
   let unreadNotificationsCount = 0;
@@ -54,10 +56,12 @@ export async function SiteHeader() {
             <span className="truncate">Règlement</span>
           </Link>
 
-          <Link href="/classement" className={ACTION_CLASS}>
-            <Trophy className="h-4 w-4 shrink-0 text-amber-300" />
-            <span className="truncate">Classement</span>
-          </Link>
+          {features.ranking ? (
+            <Link href="/classement" className={ACTION_CLASS}>
+              <Trophy className="h-4 w-4 shrink-0 text-amber-300" />
+              <span className="truncate">Classement</span>
+            </Link>
+          ) : null}
 
           {socialsEnabled ? (
             <Link href="/socials" className={ACTION_CLASS}>
@@ -94,7 +98,7 @@ export async function SiteHeader() {
               <LogoutButton className={ACTION_CLASS} />
             </>
           ) : (
-            <Link href="/login" className={ACTION_CLASS}>
+            <Link href="/" className={ACTION_CLASS}>
               <UserCircle2 className="h-4 w-4 shrink-0" />
               <span className="truncate">Connexion</span>
             </Link>

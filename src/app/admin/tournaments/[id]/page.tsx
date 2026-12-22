@@ -146,7 +146,7 @@ export default async function AdminTournamentDetailPage({
   }>;
 }) {
   const admin = await requireAdmin("points");
-  if (!admin) redirect("/dashboard");
+  if (!admin) redirect("/");
 
   const canManage = hasAdminPermission(admin.role, admin.adminPermissions, "points.board");
 

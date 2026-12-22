@@ -5,8 +5,8 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "CHAMA Squad Manager",
     short_name: "CHAMA",
     description:
-      "Gestion de team Warzone, mix automatique, événements et communauté CHAMA.",
-    start_url: "/acceuil",
+      "Communauté CHAMA : mix automatique, équipes du jour et fil d’actualité.",
+    start_url: "/",
     display: "standalone",
     background_color: "#070604",
     theme_color: "#070604",

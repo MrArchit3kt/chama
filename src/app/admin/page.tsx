@@ -2,113 +2,71 @@ export const dynamic = "force-dynamic";
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
 import {
-  Settings,
-  CalendarDays,
-  Shield,
-  Users,
-  Share2,
+  Award,
+  BellRing,
+  Bug,
+  Camera,
+  ChevronRight,
+  Gem,
+  Headphones,
   Mail,
+  ScrollText,
+  Shield,
+  ShieldCheck,
+  Shuffle,
   SlidersHorizontal,
   UserCheck,
-  Target,
-  Gamepad2,
-  Swords,
-  Award,
-  Headphones,
-  Bug,
-  Activity,
-  Wifi,
-  TrendingUp,
+  Users,
 } from "lucide-react";
 import { SiteShell } from "@/components/layout/site-shell";
+import { PageHeader } from "@/components/ui/page-header";
 import { requireAdmin } from "@/server/auth/session";
 import { db } from "@/lib/prisma";
+import { getSiteFeatures, type SiteFeatures } from "@/lib/site-features";
+import { hasAdminSectionAccess, type AdminSection } from "@/lib/admin-permissions";
 
-const cards = [
+type AdminLink = {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  section?: AdminSection;
+  superOnly?: boolean;
+  enabled?: (f: SiteFeatures) => boolean;
+};
+
+// Regroupés par usage. Un lien n'apparaît que si le module est actif et
+// que l'admin a accès à la section : chacun ne voit que ce qui le concerne.
+const GROUPS: { title: string; links: AdminLink[] }[] = [
   {
-    href: "/admin/players",
-    title: "Joueurs",
-    description: "Warnings, bans, activité, suivi des membres.",
-    icon: Users,
+    title: "Communauté",
+    links: [
+      { href: "/admin/players", label: "Joueurs", icon: Users, section: "players" },
+      { href: "/admin/registrations", label: "Inscriptions", icon: UserCheck, section: "registrations" },
+      { href: "/admin/reglement", label: "Règlement", icon: Shield, section: "settings" },
+      { href: "/admin/contact", label: "Demandes de contact", icon: Mail, section: "contact", enabled: (f) => f.contact },
+      { href: "/admin/badges", label: "Badges", icon: Award, section: "badges", enabled: (f) => f.badges },
+    ],
   },
   {
-    href: "/admin/registrations",
-    title: "Inscriptions",
-    description: "Valider, refuser et suivre les demandes d’inscription.",
-    icon: UserCheck,
+    title: "Mix et points",
+    links: [
+      { href: "/admin/mix", label: "Réglages du mix (formats, générateur, historique)", icon: Shuffle, section: "mix" },
+      { href: "/admin/points", label: "Points", icon: Gem, section: "points", enabled: (f) => f.points },
+      { href: "/admin/tournaments", label: "Tournois", icon: Award, section: "points", enabled: (f) => f.points },
+    ],
   },
   {
-    href: "/admin/mix/warzone",
-    title: "Warzone Mix",
-    description: "Pool Warzone, invités, sélection admin générateur, génération équipes.",
-    icon: Target,
-  },
-  {
-    href: "/admin/mix/warzone-ranked",
-    title: "Warzone Ranked Mix",
-    description: "Pool Warzone, invités, sélection admin générateur, génération équipes.",
-    icon: Target,
-  },
-  {
-    href: "/admin/mix/bo7",
-    title: "BO7 Mix",
-    description: "Pool BO7, invités, sélection admin générateur, génération équipes.",
-    icon: Swords,
-  },
-  {
-    href: "/admin/mix/rocket-league",
-    title: "Rocket League Mix",
-    description: "File RL, 2v2 / 3v3, rangs, génération par niveau.",
-    icon: Gamepad2,
-  },
-  {
-    href: "/admin/badges",
-    title: "Badges",
-    description: "Créer des badges et les attribuer aux joueurs.",
-    icon: Award,
-  },
-  {
-    href: "/admin/discord",
-    title: "Discord",
-    description: "Salons vocaux par équipe et déplacement automatique des joueurs.",
-    icon: Headphones,
-  },
-  {
-    href: "/admin/events",
-    title: "Événements",
-    description: "Créer, modifier, illustrer et supprimer les événements.",
-    icon: CalendarDays,
-  },
-  {
-    href: "/admin/contact",
-    title: "Contact",
-    description: "Voir et traiter les demandes, bugs et signalements.",
-    icon: Mail,
-  },
-  {
-    href: "/admin/reglement",
-    title: "Règlement",
-    description: "Écrire et mettre à jour le règlement officiel.",
-    icon: Shield,
-  },
-  {
-    href: "/admin/settings",
-    title: "Settings",
-    description: "Modifier les liens, textes et réglages globaux du site.",
-    icon: SlidersHorizontal,
-  },
-  {
-    href: "/socials",
-    title: "Réseaux",
-    description: "Vérifier les accès Discord / WhatsApp affichés publiquement.",
-    icon: Share2,
-  },
-  {
-    href: "/admin/errors",
-    title: "Erreurs",
-    description: "Historique des erreurs serveur inattendues (monitoring).",
-    icon: Bug,
+    title: "Site",
+    links: [
+      { href: "/admin/settings", label: "Réglages & modules", icon: SlidersHorizontal, section: "settings" },
+      { href: "/admin/notifications", label: "Notifications push (qui les reçoit)", icon: BellRing, section: "players" },
+      { href: "/admin/discord", label: "Discord", icon: Headphones, section: "discord", enabled: (f) => f.discord },
+      { href: "/admin/permissions", label: "Permissions des admins", icon: ShieldCheck, superOnly: true },
+      { href: "/admin/activity", label: "Journal d’activité", icon: ScrollText, superOnly: true },
+      { href: "/admin/errors", label: "Erreurs serveur", icon: Bug, superOnly: true },
+    ],
   },
 ];
 
@@ -120,196 +78,107 @@ function sevenDaysAgo() {
   return new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 }
 
-function mixGameLabel(game: string) {
-  switch (game) {
-    case "WARZONE":
-      return "Warzone";
-    case "WARZONE_RANKED":
-      return "Ranked";
-    case "BO7":
-      return "BO7";
-    case "ROCKET_LEAGUE":
-      return "Rocket League";
-    default:
-      return game;
-  }
-}
-
 export default async function AdminHomePage() {
   const admin = await requireAdmin();
 
   if (!admin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
-  const [
-    activePlayers,
-    pendingRegistrations,
-    openContactRequests,
-    chamaMembers,
-    bannedPlayers,
-    recentErrors,
-    onlineNow,
-    mixesThisWeek,
-    mixesByGame,
-    activePlayerIdsThisWeek,
-  ] = await Promise.all([
-    db.user.count({ where: { status: "ACTIVE", registrationStatus: "APPROVED" } }),
-    db.user.count({ where: { registrationStatus: "PENDING" } }),
-    db.contactRequest.count({ where: { status: "OPEN" } }),
-    db.user.count({ where: { isChamaMember: true } }),
-    db.user.count({ where: { status: "BANNED" } }),
-    db.errorLog.count({ where: { createdAt: { gte: oneDayAgo() } } }),
-    db.user.count({ where: { isOnline: true, status: "ACTIVE" } }),
-    db.mixSession.count({ where: { createdAt: { gte: sevenDaysAgo() } } }),
-    db.mixSession.groupBy({
-      by: ["game"],
-      where: { createdAt: { gte: sevenDaysAgo() } },
-      _count: { _all: true },
-    }),
-    db.mixSessionPlayer.findMany({
-      where: { session: { createdAt: { gte: sevenDaysAgo() } }, userId: { not: null } },
-      select: { userId: true },
-      distinct: ["userId"],
-    }),
-  ]);
+  const isSuperAdmin = admin.role === "SUPER_ADMIN";
+  const can = (section?: AdminSection) => !section || hasAdminSectionAccess(admin.role, admin.adminPermissions, section);
 
-  const participationRate =
-    activePlayers > 0
-      ? Math.round((activePlayerIdsThisWeek.length / activePlayers) * 100)
-      : 0;
+  const [features, activePlayers, onlineNow, pendingRegistrations, openContactRequests, recentErrors, mixesThisWeek] =
+    await Promise.all([
+      getSiteFeatures(),
+      db.user.count({ where: { status: "ACTIVE", registrationStatus: "APPROVED" } }),
+      db.user.count({ where: { isOnline: true, status: "ACTIVE" } }),
+      db.user.count({ where: { registrationStatus: "PENDING" } }),
+      db.contactRequest.count({ where: { status: "OPEN" } }),
+      db.errorLog.count({ where: { createdAt: { gte: oneDayAgo() } } }),
+      db.mixSession.count({ where: { createdAt: { gte: sevenDaysAgo() } } }),
+    ]);
 
-  const stats = [
-    { href: "/admin/players", label: "Joueurs actifs", value: activePlayers, color: "text-cyan-300" },
-    { href: "/admin/registrations", label: "Inscriptions en attente", value: pendingRegistrations, color: "text-amber-300" },
-    { href: "/admin/contact", label: "Demandes ouvertes", value: openContactRequests, color: "text-pink-300" },
-    { href: "/admin/players", label: "Membres CHAMA", value: chamaMembers, color: "text-emerald-300" },
-    { href: "/admin/players", label: "Joueurs bannis", value: bannedPlayers, color: "text-rose-300" },
-    { href: "/admin/errors", label: "Erreurs (24h)", value: recentErrors, color: "text-rose-300" },
-  ];
+  // "À traiter" : seulement ce qui demande une action, et ce que l'admin peut traiter.
+  const todo = [
+    can("registrations") && pendingRegistrations > 0
+      ? { href: "/admin/registrations", label: `${pendingRegistrations} inscription${pendingRegistrations > 1 ? "s" : ""} à valider`, icon: UserCheck }
+      : null,
+    can("contact") && features.contact && openContactRequests > 0
+      ? { href: "/admin/contact", label: `${openContactRequests} demande${openContactRequests > 1 ? "s" : ""} de contact`, icon: Mail }
+      : null,
+    isSuperAdmin && recentErrors > 0
+      ? { href: "/admin/errors", label: `${recentErrors} erreur${recentErrors > 1 ? "s" : ""} serveur (24 h)`, icon: Bug }
+      : null,
+  ].filter((t): t is { href: string; label: string; icon: LucideIcon } => t !== null);
+
+  const groups = GROUPS.map((g) => ({
+    ...g,
+    links: g.links.filter((l) => (l.superOnly ? isSuperAdmin : can(l.section)) && (!l.enabled || l.enabled(features))),
+  })).filter((g) => g.links.length > 0);
 
   return (
-    <SiteShell>
-      <div className="grid gap-4 md:gap-6">
-        <div className="neon-card p-5 md:p-8">
-          <div className="flex items-center gap-3">
-            <Settings className="h-5 w-5 text-cyan-300" />
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-cyan-300/75">
-              Admin
-            </p>
+    <SiteShell width="narrow">
+      <div className="grid gap-4">
+        <PageHeader eyebrow="Admin" title="Centre de contrôle">
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <span className="neon-badge">{activePlayers} joueurs</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.18em] text-emerald-300">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              {onlineNow} en ligne
+            </span>
+            <span className="neon-badge">{mixesThisWeek} mix cette semaine</span>
           </div>
+        </PageHeader>
 
-          <h1 className="neon-title neon-gradient-text mt-3 text-2xl font-black md:text-3xl">
-            Centre de contrôle du site
-          </h1>
+        {can("mix") ? (
+          <Link href="/equipes#photo" className="neon-card flex items-center gap-4 p-4 hover:bg-white/[0.03]">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--accent)] text-black">
+              <Camera className="h-6 w-6" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-extrabold text-white">Lancer un mix</span>
+              <span className="block text-sm text-white/55">Photo du groupe → vérifier la file → Générer</span>
+            </span>
+            <ChevronRight className="h-5 w-5 text-white/40" />
+          </Link>
+        ) : null}
 
-          <p className="neon-text-muted mt-3 max-w-3xl text-sm leading-6 md:mt-4 md:text-base md:leading-7">
-            Gère la communauté CHAMA : joueurs, inscriptions, mix, événements,
-            demandes de contact, règlement et configuration globale du site.
-          </p>
-        </div>
+        <section className="neon-card overflow-hidden p-0">
+          <h2 className="px-4 pb-2 pt-4 text-base font-extrabold text-white">À traiter</h2>
+          {todo.length === 0 ? (
+            <p className="neon-text-muted px-4 pb-4 text-sm">Rien en attente ✨</p>
+          ) : (
+            <ul className="divide-y divide-white/[0.06]">
+              {todo.map((t) => (
+                <li key={t.href}>
+                  <Link href={t.href} className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.04]">
+                    <t.icon className="accent-text h-5 w-5" />
+                    <span className="flex-1 text-sm font-semibold text-white">{t.label}</span>
+                    <ChevronRight className="h-4 w-4 text-white/35" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
-          {stats.map((stat) => (
-            <Link
-              key={stat.label}
-              href={stat.href}
-              className="neon-card-soft p-3 transition hover:-translate-y-0.5 md:p-4"
-            >
-              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-white/50 md:text-[11px] md:tracking-[0.18em]">
-                {stat.label}
-              </p>
-              <p className={`mt-1 text-xl font-black md:text-2xl ${stat.color}`}>{stat.value}</p>
-            </Link>
-          ))}
-        </div>
-
-        <div className="neon-card p-5 md:p-8">
-          <div className="flex items-center gap-3">
-            <Activity className="h-5 w-5 text-cyan-300" />
-            <p className="text-sm font-semibold uppercase tracking-[0.18em] text-cyan-300/75">
-              Activité
-            </p>
-          </div>
-          <h2 className="mt-2 text-lg font-bold text-white md:text-xl">
-            7 derniers jours
-          </h2>
-
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="neon-card-soft p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
-                Mixes générés
-              </p>
-              <p className="mt-1 text-2xl font-black text-white">{mixesThisWeek}</p>
-            </div>
-
-            <div className="neon-card-soft p-4">
-              <div className="flex items-center gap-1.5">
-                <Wifi className="h-3.5 w-3.5 text-emerald-300" />
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
-                  En ligne maintenant
-                </p>
-              </div>
-              <p className="mt-1 text-2xl font-black text-emerald-300">{onlineNow}</p>
-            </div>
-
-            <div className="neon-card-soft p-4">
-              <div className="flex items-center gap-1.5">
-                <TrendingUp className="h-3.5 w-3.5 text-cyan-300" />
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
-                  Participation
-                </p>
-              </div>
-              <p className="mt-1 text-2xl font-black text-cyan-300">{participationRate}%</p>
-              <p className="neon-text-muted mt-1 text-[11px]">
-                {activePlayerIdsThisWeek.length} joueur(s) dans une file sur {activePlayers}
-              </p>
-            </div>
-
-            <div className="neon-card-soft p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">
-                Par jeu
-              </p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {mixesByGame.length === 0 ? (
-                  <span className="neon-text-muted text-xs">Aucun mix cette semaine</span>
-                ) : (
-                  mixesByGame.map((g) => (
-                    <span key={g.game} className="neon-badge text-[10px]">
-                      {mixGameLabel(g.game)} : {g._count._all}
-                    </span>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
-          {cards.map((card) => {
-            const Icon = card.icon;
-
-            return (
-              <Link
-                key={card.href}
-                href={card.href}
-                className="neon-card p-4 transition hover:-translate-y-0.5 md:p-6"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-cyan-400/20 bg-cyan-400/6 md:h-11 md:w-11">
-                    <Icon className="h-4.5 w-4.5 text-cyan-300 md:h-5 md:w-5" />
-                  </div>
-
-                  <h2 className="text-lg font-bold text-white md:text-xl">{card.title}</h2>
-                </div>
-
-                <p className="neon-text-muted mt-3 text-sm leading-6 md:mt-4">
-                  {card.description}
-                </p>
-              </Link>
-            );
-          })}
-        </div>
+        {groups.map((group) => (
+          <section key={group.title} className="neon-card overflow-hidden p-0">
+            <h2 className="px-4 pb-2 pt-4 text-xs font-bold uppercase tracking-wider text-white/45">{group.title}</h2>
+            <ul className="divide-y divide-white/[0.06]">
+              {group.links.map((l) => (
+                <li key={l.href}>
+                  <Link href={l.href} className="flex items-center gap-3 px-4 py-3 hover:bg-white/[0.04]">
+                    <l.icon className="h-5 w-5 text-white/60" />
+                    <span className="flex-1 text-sm font-semibold text-white">{l.label}</span>
+                    <ChevronRight className="h-4 w-4 text-white/35" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
       </div>
     </SiteShell>
   );

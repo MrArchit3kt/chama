@@ -38,6 +38,9 @@ const ACTIVITY_LABELS: Record<string, string> = {
   CONTACT_CLOSED: "Demande de contact clôturée",
   SITE_CONFIG_UPDATED: "Config du site modifiée",
   MIX_GENERATED: "Mix généré",
+  MIX_POOL_SYNCED: "File de mix actualisée (photo du groupe)",
+  POST_DELETED: "Publication du fil supprimée (modération)",
+  RATING_DELETED: "Avis sur un joueur supprimé (modération)",
   SCORE_GAME_MODE_CREATED: "Mode de jeu (points) créé",
   SCORE_GAME_MODE_DELETED: "Mode de jeu (points) supprimé",
   SCORE_CONDITION_CREATED: "Condition de points créée",
@@ -106,7 +109,7 @@ export default async function AdminActivityPage({
   const superAdmin = await requireSuperAdmin();
 
   if (!superAdmin) {
-    redirect("/dashboard");
+    redirect("/");
   }
 
   const sp = (await searchParams) ?? {};
