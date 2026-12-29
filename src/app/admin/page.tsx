@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Shuffle,
   SlidersHorizontal,
+  Trophy,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -50,11 +51,12 @@ const GROUPS: { title: string; links: AdminLink[] }[] = [
     ],
   },
   {
-    title: "Mix et points",
+    title: "Mix, matchs et tournois",
     links: [
       { href: "/admin/mix", label: "Réglages du mix (formats, générateur, historique)", icon: Shuffle, section: "mix" },
-      { href: "/admin/points", label: "Points", icon: Gem, section: "points", enabled: (f) => f.points },
-      { href: "/admin/tournaments", label: "Tournois", icon: Award, section: "points", enabled: (f) => f.points },
+      { href: "/admin/tournois", label: "Matchs & tournois (création, équipes, résultats)", icon: Trophy, section: "competitions", enabled: (f) => f.competitions },
+      { href: "/admin/points", label: "Points (ancien module)", icon: Gem, section: "points", enabled: (f) => f.points },
+      { href: "/admin/tournaments", label: "Tournois (ancien module Points)", icon: Award, section: "points", enabled: (f) => f.points },
     ],
   },
   {

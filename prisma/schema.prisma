@@ -281,6 +281,7 @@ model SiteConfig {
   gta6Enabled          Boolean @default(true) // /gta6
   badgesEnabled        Boolean @default(true) // badges (admin + profils)
   discordEnabled       Boolean @default(true) // salons vocaux + déplacement auto
+  competitionsEnabled  Boolean @default(true) // /tournois (matchs amicaux et tournois)
 
   // ✅ Inscriptions : false = le joueur entre directement sur le site après
   // avoir accepté le règlement ; true = un admin doit valider chaque compte.
@@ -468,6 +469,12 @@ model User {
   // ✅ Notes étoiles entre joueurs
   ratingsGiven    PlayerRating[] @relation("RatingsGiven")
   ratingsReceived PlayerRating[] @relation("RatingsReceived")
+
+  // ✅ Matchs & tournois (/tournois)
+  competitionsCreated         Competition[]             @relation("CompetitionsCreated")
+  competitionTemplatesCreated CompetitionTemplate[]     @relation("CompetitionTemplatesCreated")
+  competitionRegistrations    CompetitionRegistration[] @relation("CompetitionRegistrations")
+  competitionTeamsCaptained   CompetitionTeam[]         @relation("CompetitionTeamsCaptained")
 
   @@index([registrationStatus])
   @@index([approvedById])
@@ -700,13 +707,13 @@ model Notification {
 // Abonnement Web Push d'un navigateur (un par appareil/navigateur installé,
 // pas par utilisateur — quelqu'un connecté sur téléphone + PC a 2 lignes).
 model PushSubscription {
-  id        String   @id @default(cuid())
-  userId    String
-  endpoint  String   @unique @db.Text
-  p256dh    String   @db.Text
-  auth      String   @db.Text
-  userAgent String?
-  createdAt DateTime @default(now())
+  id         String   @id @default(cuid())
+  userId     String
+  endpoint   String   @unique @db.Text
+  p256dh     String   @db.Text
+  auth       String   @db.Text
+  userAgent  String?
+  createdAt  DateTime @default(now())
   /// Dernière fois que l'appareil a confirmé son abonnement (resynchro à l'ouverture du site).
   lastSeenAt DateTime @default(now())
 
@@ -999,6 +1006,19 @@ enum ActivityAction {
   MIX_POOL_SYNCED
   POST_DELETED
   RATING_DELETED
+  COMPETITION_CREATED
+  COMPETITION_UPDATED
+  COMPETITION_PUBLISHED
+  COMPETITION_STATUS_CHANGED
+  COMPETITION_DELETED
+  COMPETITION_TEMPLATE_SAVED
+  COMPETITION_TEMPLATE_DELETED
+  COMPETITION_JOINED
+  COMPETITION_LEFT
+  COMPETITION_REGISTRATION_EDITED
+  COMPETITION_TEAMS_GENERATED
+  COMPETITION_TEAMS_EDITED
+  COMPETITION_RESULTS_SAVED
 }
 
 model ActivityLog {
@@ -1414,4 +1434,156 @@ model PlayerRating {
 
   @@unique([raterId, ratedId])
   @@index([ratedId])
+}
+
+/**
+ * ===========================
+ * ✅ MATCHS & TOURNOIS (/tournois, /admin/tournois) : un événement
+ * configurable (match amical ou tournoi) avec son barème de points
+ * activable critère par critère, ses bonus et pénalités, ses horaires,
+ * ses inscriptions (date butoir) et ses équipes (tirées au sort ou
+ * formées par les joueurs). Les résultats sont saisis par équipe et par
+ * match ; le classement est calculé à la volée (src/lib/competition-scoring.ts).
+ * Indépendant de l'ancien module « Points » (ScoreTournament...).
+ * ===========================
+ */
+
+enum CompetitionKind {
+  FRIENDLY // match amical
+  TOURNAMENT
+}
+
+enum CompetitionTeamFormation {
+  RANDOM // inscription individuelle, équipes tirées au sort par l'admin
+  FREE // les joueurs créent ou rejoignent une équipe (les solos sont répartis au tirage)
+}
+
+enum CompetitionStatus {
+  DRAFT // brouillon : visible des admins seulement
+  PUBLISHED // fiche visible des joueurs, inscriptions selon les dates
+  FINISHED // terminé : classement final
+  CANCELLED // annulé : fiche visible, plus d'inscription
+}
+
+model Competition {
+  id              String                   @id @default(cuid())
+  kind            CompetitionKind          @default(TOURNAMENT)
+  name            String
+  game            String? // libellé libre : Warzone, BO7...
+  description     String?                  @db.Text
+  rules           String?                  @db.Text // règles particulières
+  matchCount      Int                      @default(1)
+  maxParticipants Int? // nombre de joueurs (pas d'équipes) ; null = illimité
+  teamSize        Int                      @default(1) // 1 solo, 2 duo, 3 trio, 4 quatuor
+  teamFormation   CompetitionTeamFormation @default(RANDOM)
+  // Barème : critères activables, bonus et pénalités (schéma validé par
+  // competitionScoringSchema, src/lib/competition-scoring.ts).
+  scoring         Json
+
+  weekday              Int? // jour choisi : 0 = dimanche ... 6 = samedi
+  startsAt             DateTime? // début prévu du 1er match
+  endsAt               DateTime? // fin prévisionnelle
+  registrationOpensAt  DateTime? // null = dès la publication
+  registrationClosesAt DateTime? // null = au début du match ; date butoir de désinscription
+
+  status                 CompetitionStatus @default(DRAFT)
+  publishedAt            DateTime?
+  teamsGeneratedAt       DateTime?
+  finishedAt             DateTime?
+  // Rappel « ça commence bientôt » déjà envoyé (une seule fois).
+  startingSoonNotifiedAt DateTime?
+
+  templateId  String?
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  template      CompetitionTemplate?      @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  createdBy     User?                     @relation("CompetitionsCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  registrations CompetitionRegistration[]
+  teams         CompetitionTeam[]
+  results       CompetitionResult[]
+
+  @@index([status, startsAt])
+  @@index([createdAt])
+}
+
+/**
+ * Configuration réutilisable (tout sauf le nom et les dates précises).
+ */
+model CompetitionTemplate {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  config      Json // voir competitionTemplateConfigSchema (src/lib/competition-config.ts)
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  createdBy    User?         @relation("CompetitionTemplatesCreated", fields: [createdById], references: [id], onDelete: SetNull)
+  competitions Competition[]
+}
+
+model CompetitionTeam {
+  id            String   @id @default(cuid())
+  competitionId String
+  name          String
+  // Équipe formée par un joueur (mode FREE) : son créateur. Null pour une
+  // équipe tirée au sort ou créée par un admin.
+  captainId     String?
+  createdAt     DateTime @default(now())
+
+  competition Competition               @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  captain     User?                     @relation("CompetitionTeamsCaptained", fields: [captainId], references: [id], onDelete: SetNull)
+  members     CompetitionRegistration[]
+  results     CompetitionResult[]
+
+  @@unique([competitionId, name])
+  @@index([competitionId])
+}
+
+model CompetitionRegistration {
+  id            String   @id @default(cuid())
+  competitionId String
+  userId        String
+  teamId        String? // null = inscrit seul, pas encore dans une équipe
+  createdAt     DateTime @default(now())
+
+  competition Competition      @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  user        User             @relation("CompetitionRegistrations", fields: [userId], references: [id], onDelete: Cascade)
+  team        CompetitionTeam? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@unique([competitionId, userId])
+  @@index([competitionId, createdAt])
+  @@index([teamId])
+  @@index([userId])
+}
+
+/**
+ * Statistiques d'une équipe sur un match (saisies par un admin).
+ */
+model CompetitionResult {
+  id            String   @id @default(cuid())
+  competitionId String
+  teamId        String
+  matchNumber   Int // 1..matchCount
+  kills         Int      @default(0)
+  assists       Int      @default(0)
+  damage        Int      @default(0)
+  score         Int      @default(0)
+  placement     Int? // TOP n ; null = pas renseigné
+  revives       Int      @default(0)
+  deaths        Int      @default(0)
+  quit          Boolean  @default(false) // abandon de partie
+  latePhoto     Boolean  @default(false) // photos transmises en retard
+  ruleBreaks    Int      @default(0) // nombre d'infractions au règlement
+  // Bonus / pénalités personnalisés : { "bonus": { "<id>": n }, "penalty": { "<id>": n } }
+  extras        Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  competition Competition     @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  team        CompetitionTeam @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, matchNumber])
+  @@index([competitionId, matchNumber])
 }

@@ -10,6 +10,7 @@ import { getSiteFeatures } from "@/lib/site-features";
 import { db } from "@/lib/prisma";
 import { getMixOverview, type MixOverview } from "@/server/mix/mix-overview";
 import { getFeedPage } from "@/server/feed/queries";
+import { getNextCompetition } from "@/server/competitions/queries";
 import { getMixFlash } from "@/lib/mix-messages";
 import { isSafeCallbackPath } from "@/components/forms/login-form";
 import { Flash } from "@/components/ui/flash";
@@ -84,10 +85,11 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   const viewer = { id: user.id, role: user.role, adminPermissions: user.adminPermissions };
   const isAdmin = user.role === "ADMIN" || user.role === "SUPER_ADMIN";
-  const [overview, feed, unread] = await Promise.all([
+  const [overview, feed, unread, nextCompetition] = await Promise.all([
     getMixOverview({ viewer, gameSlug: sp.jeu, sessionId: sp.session }),
     features.feed ? getFeedPage({ id: user.id, role: user.role }) : Promise.resolve(null),
     db.notification.count({ where: { userId: user.id, readAt: null } }),
+    features.competitions ? getNextCompetition() : Promise.resolve(null),
   ]);
   const flash = getMixFlash(sp);
 
@@ -100,6 +102,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       icon: UsersRound,
       tone: "amber",
     },
+    ...(features.competitions
+      ? [{ href: "/tournois", title: "Tournois", text: nextCompetition ? `Prochain : ${nextCompetition.name}` : "Matchs et tournois", icon: Trophy, tone: "amber" as const }]
+      : []),
     { href: "/membres", title: "Membres", text: features.ratings ? "Fiches et avis des joueurs" : "Toute la communauté", icon: Users, tone: "cyan" },
     {
       href: "/notifications",

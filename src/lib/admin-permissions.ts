@@ -16,7 +16,8 @@ export type AdminSection =
   | "contact"
   | "settings"
   | "mix"
-  | "points";
+  | "points"
+  | "competitions";
 
 export const ADMIN_SECTIONS: { key: AdminSection; label: string }[] = [
   { key: "players", label: "Joueurs" },
@@ -27,6 +28,7 @@ export const ADMIN_SECTIONS: { key: AdminSection; label: string }[] = [
   { key: "settings", label: "Paramètres du site" },
   { key: "mix", label: "Mix (génération d'équipes)" },
   { key: "points", label: "Points (classements configurables)" },
+  { key: "competitions", label: "Matchs & tournois" },
 ];
 
 export const ADMIN_PERMISSIONS = {
@@ -61,6 +63,18 @@ export const ADMIN_PERMISSIONS = {
   "points.board": {
     section: "points",
     label: "Créer des tableaux et saisir les scores",
+  },
+  "competitions.manage": {
+    section: "competitions",
+    label: "Créer, modifier, publier et supprimer les matchs/tournois et leurs modèles",
+  },
+  "competitions.teams": {
+    section: "competitions",
+    label: "Gérer les inscrits et les équipes (tirage, modifications manuelles)",
+  },
+  "competitions.results": {
+    section: "competitions",
+    label: "Saisir les résultats des matchs (points, bonus, pénalités)",
   },
 } as const satisfies Record<string, { section: AdminSection; label: string }>;
 

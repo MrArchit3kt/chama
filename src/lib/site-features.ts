@@ -17,6 +17,7 @@ const DEFAULT_FEATURES: SiteFeatures = {
   discord: true,
   socials: true,
   contact: true,
+  competitions: true,
   registrations: true,
   requireApproval: false,
   mix: { WARZONE: true, WARZONE_RANKED: false, BO7: true, ROCKET_LEAGUE: true, VERSUS: true },
@@ -43,6 +44,7 @@ export const getSiteFeatures = cache(async (): Promise<SiteFeatures> => {
         discordEnabled: true,
         socialsEnabled: true,
         contactEnabled: true,
+        competitionsEnabled: true,
         registrationsEnabled: true,
         requireRegistrationApproval: true,
         warzoneMixEnabled: true,
@@ -65,6 +67,7 @@ export const getSiteFeatures = cache(async (): Promise<SiteFeatures> => {
       discord: c.discordEnabled,
       socials: c.socialsEnabled,
       contact: c.contactEnabled,
+      competitions: c.competitionsEnabled,
       registrations: c.registrationsEnabled,
       requireApproval: c.requireRegistrationApproval,
       mix: {

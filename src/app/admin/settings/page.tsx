@@ -116,7 +116,14 @@ export default async function AdminSettingsPage({
           <Toggle name="feedEnabled" label="Fil d’actualité" hint="Publications, photos, vidéos, likes et commentaires sur l’accueil." defaultChecked={config?.feedEnabled ?? true} disabled={locked} />
           <Toggle name="playerRatingsEnabled" label="Notes entre joueurs" hint="Étoiles sur les fiches joueurs. Commentaires visibles des admins uniquement." defaultChecked={config?.playerRatingsEnabled ?? true} disabled={locked} />
           <Toggle name="rankingEnabled" label="Classement" hint="Masqué par défaut depuis la refonte." defaultChecked={config?.rankingEnabled ?? false} disabled={locked} />
-          <Toggle name="pointsEnabled" label="Points & tournois" defaultChecked={config?.pointsEnabled ?? true} disabled={locked} />
+          <Toggle
+            name="competitionsEnabled"
+            label="Matchs & tournois"
+            hint="Matchs amicaux et tournois avec inscriptions, équipes et barème de points (/tournois)."
+            defaultChecked={config?.competitionsEnabled ?? true}
+            disabled={locked}
+          />
+          <Toggle name="pointsEnabled" label="Ancien module Points" hint="Tableaux de points et tournois de la première version." defaultChecked={config?.pointsEnabled ?? true} disabled={locked} />
           <Toggle name="badgesEnabled" label="Badges" defaultChecked={config?.badgesEnabled ?? true} disabled={locked} />
           <Toggle name="livesEnabled" label="Lives (Twitch)" defaultChecked={config?.livesEnabled ?? true} disabled={locked} />
           <Toggle name="gta6Enabled" label="Page GTA 6" defaultChecked={config?.gta6Enabled ?? true} disabled={locked} />

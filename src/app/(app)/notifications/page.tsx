@@ -33,6 +33,10 @@ function getNotificationTypeLabel(type: string) {
       return "Règlement";
     case "POST_PUBLISHED":
       return "Annonce";
+    case "TOURNAMENT_PUBLISHED":
+      return "Tournoi";
+    case "TOURNAMENT_STARTING_SOON":
+      return "Rappel tournoi";
     case "INFO":
       return "Info";
     default:
