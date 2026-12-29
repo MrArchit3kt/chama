@@ -16,6 +16,7 @@ export type SiteFeatures = {
   discord: boolean;
   socials: boolean;
   contact: boolean;
+  competitions: boolean;
   registrations: boolean;
   requireApproval: boolean;
   mix: MixVisibility;
@@ -34,6 +35,8 @@ export const PATH_FEATURE: Record<string, keyof Omit<SiteFeatures, "mix" | "requ
   "/socials": "socials",
   "/contact": "contact",
   "/admin/contact": "contact",
+  "/tournois": "competitions",
+  "/admin/tournois": "competitions",
 };
 
 /**

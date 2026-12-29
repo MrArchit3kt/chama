@@ -56,9 +56,54 @@ export async function runTournamentReminderCheck() {
       });
     }
 
+    notified += await runCompetitionReminders(now, windowEnd);
+
     return { tournaments: tournaments.length, notified };
   } catch (error) {
     await logServerError("TOURNAMENT_REMINDER_CHECK_ERROR", error);
     return { tournaments: 0, notified: 0 };
   }
+}
+
+/**
+ * Module « Matchs & tournois » : rappel aux inscrits quand le match
+ * commence dans moins de 30 min (une seule fois, startingSoonNotifiedAt).
+ */
+async function runCompetitionReminders(now: Date, windowEnd: Date) {
+  const competitions = await db.competition.findMany({
+    where: { status: "PUBLISHED", startsAt: { gte: now, lte: windowEnd }, startingSoonNotifiedAt: null },
+    select: { id: true, name: true, startsAt: true, registrations: { select: { userId: true } } },
+  });
+
+  let notified = 0;
+  for (const c of competitions) {
+    // On marque d'abord : un plantage pendant l'envoi ne doit pas provoquer de double rappel.
+    const { count } = await db.competition.updateMany({
+      where: { id: c.id, startingSoonNotifiedAt: null },
+      data: { startingSoonNotifiedAt: now },
+    });
+    if (count === 0 || !c.startsAt) continue;
+
+    const userIds = c.registrations.map((r) => r.userId);
+    if (userIds.length === 0) continue;
+    const minutes = Math.max(1, Math.round((c.startsAt.getTime() - now.getTime()) / 60_000));
+    const title = `⏰ ${c.name} commence dans ${minutes} min`;
+    const message = "Rejoins le vocal et prépare-toi. Consulte ton équipe et le barème sur la fiche.";
+    const url = `/tournois/${c.id}`;
+
+    await db.notification.createMany({
+      data: userIds.map((userId) => ({
+        userId,
+        type: "TOURNAMENT_STARTING_SOON" as const,
+        channel: "IN_APP" as const,
+        status: "PENDING" as const,
+        title,
+        message,
+        url,
+      })),
+    });
+    await sendPushToUsers(userIds, { title, body: message, url, tag: `competition-${c.id}` });
+    notified += userIds.length;
+  }
+  return notified;
 }

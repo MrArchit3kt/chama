@@ -68,6 +68,7 @@ export async function saveSiteConfig(formData: FormData) {
         playerRatingsEnabled: on("playerRatingsEnabled"),
         rankingEnabled: on("rankingEnabled"),
         pointsEnabled: on("pointsEnabled"),
+        competitionsEnabled: on("competitionsEnabled"),
         livesEnabled: on("livesEnabled"),
         gta6Enabled: on("gta6Enabled"),
         badgesEnabled: on("badgesEnabled"),

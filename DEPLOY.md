@@ -358,7 +358,23 @@ points, lives…) et si chaque inscription doit être validée à la main
 `/events` et `/admin/events` redirigent vers l'accueil. Les événements
 déjà créés restent en base, rien n'est supprimé.
 
-## 14. Mises à jour ultérieures
+## 14. Matchs & tournois (/tournois, /admin/tournois)
+
+Module ajouté le 2026-12-29, indépendant de l'ancien module « Points ».
+
+- **Base** : migration `20261229162035_matchs_et_tournois`, uniquement des
+  ajouts (5 tables `Competition*`, valeurs `COMPETITION_*` du journal,
+  colonne `SiteConfig.competitionsEnabled` à `true` par défaut). Aucune
+  donnée existante n'est touchée : `pnpm prisma migrate deploy` suffit.
+- **Permissions** (section « Matchs & tournois » dans /admin/permissions) :
+  `competitions.manage` (créer, modifier, publier, modèles),
+  `competitions.teams` (inscrits et équipes), `competitions.results`
+  (saisie des résultats, clôture). Le super admin a tout.
+- **Module** : désactivable dans Réglages du site → « Matchs & tournois ».
+- **Rappel** : 30 min avant le début, push aux inscrits (même tâche
+  périodique que les anciens tournois, voir `src/instrumentation.ts`).
+
+## 15. Mises à jour ultérieures
 
 ```bash
 cd /var/www/chama
