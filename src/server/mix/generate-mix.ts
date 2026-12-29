@@ -12,13 +12,17 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { sendPushToUsers } from "@/lib/push";
 import { mixGameFromKey } from "@/lib/mix-games";
 import {
-  shuffle,
   getTeamSizesFourThree,
   getTeamSizesWarzoneRanked,
   getTeamSizesVersus,
   buildRocketLeagueTeams,
   teamSizeFromLock,
   versusTeamSizeFromLock,
+  buildMixedTeams,
+  buildPairHistory,
+  countRepeatedPairs,
+  groupRecentGames,
+  pickHostIndex,
 } from "@/server/mix/mix-logic";
 
 type MixGame = "WARZONE" | "WARZONE_RANKED" | "BO7" | "ROCKET_LEAGUE" | "VERSUS";
@@ -36,6 +40,72 @@ const DEFAULT_REGENERATE_COOLDOWN_MINUTES = 20;
 // mix.regenerate_bypass + nouveau joueur), donc toujours potentiellement
 // à examiner, même si légitime.
 const RAPID_REGENERATION_ALERT_MINUTES = 5;
+
+// ✅ Anti-répétition : on lit les dernières parties du même jeu pour ne pas
+// remettre ensemble des joueurs qui viennent de jouer ensemble.
+const ANTI_REPEAT_SESSIONS = 12;
+const ANTI_REPEAT_DAYS = 7;
+
+type PoolEntry = { kind: "USER" | "TEMP"; id: string };
+
+function poolKey(p: { kind: "USER" | "TEMP"; id: string }) {
+  return p.kind === "USER" ? `U:${p.id}` : `T:${p.id}`;
+}
+
+function memberKey(m: { userId: string | null; tempPlayerId: string | null }) {
+  if (m.userId) return `U:${m.userId}`;
+  if (m.tempPlayerId) return `T:${m.tempPlayerId}`;
+  return null;
+}
+
+/**
+ * Répartit le pool en équipes de tailles `sizes` en évitant les
+ * coéquipiers des dernières parties (la précédente surtout). En cas
+ * d'erreur de lecture de l'historique : simple tirage au sort.
+ */
+async function planMixTeams<P extends PoolEntry>(game: MixGame, pool: P[], sizes: number[]) {
+  let history = new Map<string, number>();
+  let previousTeams: string[][] = [];
+  let previousHosts = new Set<string>();
+
+  try {
+    const sessions = await db.mixSession.findMany({
+      where: { game, createdAt: { gte: new Date(Date.now() - ANTI_REPEAT_DAYS * 86_400_000) } },
+      orderBy: { createdAt: "desc" },
+      take: ANTI_REPEAT_SESSIONS,
+      select: {
+        createdAt: true,
+        teams: { select: { members: { select: { userId: true, tempPlayerId: true, isHost: true } } } },
+      },
+    });
+    const groups = groupRecentGames(sessions);
+    const games = groups.map((group) =>
+      group.flatMap((session) =>
+        session.teams.map((team) =>
+          team.members.map(memberKey).filter((key): key is string => key !== null),
+        ),
+      ),
+    );
+    history = buildPairHistory(games);
+    previousTeams = games[0] ?? [];
+    previousHosts = new Set(
+      (groups[0] ?? []).flatMap((session) =>
+        session.teams.flatMap((team) =>
+          team.members.filter((m) => m.isHost).map(memberKey).filter((key): key is string => key !== null),
+        ),
+      ),
+    );
+  } catch (error) {
+    await logServerError("MIX_TEAMMATE_HISTORY_ERROR", error);
+  }
+
+  const byKey = new Map(pool.map((p) => [poolKey(p), p]));
+  const keyTeams = buildMixedTeams([...byKey.keys()], sizes, history);
+  const teams = keyTeams.map((team) => team.map((key) => byKey.get(key)!));
+  const hostIndexes = keyTeams.map((team) => pickHostIndex(team, previousHosts));
+
+  return { teams, hostIndexes, repeatedPairs: countRepeatedPairs(keyTeams, previousTeams) };
+}
 
 function isNextRedirectError(error: unknown) {
   return (
@@ -265,7 +335,8 @@ async function runFourThreeMix(
   const sizes = getTeamSizesFourThree(pool.length);
   if (!sizes) redirectToGame(game, "?error=invalid_count", toHome);
 
-  const shuffled = shuffle(pool);
+  const plan = await planMixTeams(game, pool, sizes);
+  const shuffled = plan.teams.flat();
 
   const session = await db.mixSession.create({
     data: {
@@ -288,20 +359,18 @@ async function runFourThreeMix(
     });
   }
 
-  let cursor = 0;
   const teamsUserIds: string[][] = [];
   const teamsTempIds: string[][] = [];
 
   for (let idx = 0; idx < sizes.length; idx += 1) {
-    const size = sizes[idx];
-    const chunk = shuffled.slice(cursor, cursor + size);
+    const chunk = plan.teams[idx];
 
     const team = await db.team.create({
       data: { sessionId: session.id, teamNumber: idx + 1 },
     });
 
     if (chunk.length > 0) {
-      const hostIdx = Math.floor(Math.random() * chunk.length);
+      const hostIdx = plan.hostIndexes[idx];
 
       await db.teamMember.createMany({
         data: chunk.map((p, i) => ({
@@ -335,7 +404,6 @@ async function runFourThreeMix(
       teamsTempIds.push([]);
     }
 
-    cursor += size;
   }
 
   await moveTeamsToDiscordVoice(game, teamsUserIds);
@@ -348,7 +416,7 @@ async function runFourThreeMix(
     action: "MIX_GENERATED",
     actorId: sessionUser.id,
     actorLabel: `${sessionUser.name} (@${sessionUser.username})`,
-    metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length },
+    metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length, repeatedPairs: plan.repeatedPairs },
   });
 
   redirectToGame(game, `?success=1&session=${session.id}`, toHome);
@@ -498,7 +566,8 @@ export async function generateMix(formData: FormData) {
       const sizes = getTeamSizesWarzoneRanked(pool.length);
       if (!sizes) redirectToGame(game, "?error=invalid_count", toHome); // => pas divisible par 3
 
-      const shuffled = shuffle(pool);
+      const plan = await planMixTeams(game, pool, sizes);
+      const shuffled = plan.teams.flat();
 
       const session = await db.mixSession.create({
         data: {
@@ -521,18 +590,17 @@ export async function generateMix(formData: FormData) {
         });
       }
 
-      let cursor = 0;
       const teamsUserIds: string[][] = [];
       const teamsTempIds: string[][] = [];
 
       for (let idx = 0; idx < sizes.length; idx += 1) {
-        const chunk = shuffled.slice(cursor, cursor + 3);
+        const chunk = plan.teams[idx];
 
         const team = await db.team.create({
           data: { sessionId: session.id, teamNumber: idx + 1 },
         });
 
-        const hostIdx = Math.floor(Math.random() * chunk.length);
+        const hostIdx = plan.hostIndexes[idx];
 
         await db.teamMember.createMany({
           data: chunk.map((p, i) => ({
@@ -561,7 +629,6 @@ export async function generateMix(formData: FormData) {
           });
         }
 
-        cursor += 3;
       }
 
       await moveTeamsToDiscordVoice(game, teamsUserIds);
@@ -574,7 +641,7 @@ export async function generateMix(formData: FormData) {
         action: "MIX_GENERATED",
         actorId: sessionUser.id,
         actorLabel: `${sessionUser.name} (@${sessionUser.username})`,
-        metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length },
+        metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length, repeatedPairs: plan.repeatedPairs },
       });
 
       redirectToGame(game, `?success=1&session=${session.id}`, toHome);
@@ -613,7 +680,8 @@ export async function generateMix(formData: FormData) {
       const sizes = getTeamSizesVersus(pool.length, versusTeamSize);
       if (!sizes) redirectToGame(game, "?error=invalid_count", toHome); // => pas divisible par le format choisi
 
-      const shuffled = shuffle(pool);
+      const plan = await planMixTeams(game, pool, sizes);
+      const shuffled = plan.teams.flat();
 
       const session = await db.mixSession.create({
         data: {
@@ -636,18 +704,17 @@ export async function generateMix(formData: FormData) {
         });
       }
 
-      let cursor = 0;
       const teamsUserIds: string[][] = [];
       const teamsTempIds: string[][] = [];
 
       for (let idx = 0; idx < sizes.length; idx += 1) {
-        const chunk = shuffled.slice(cursor, cursor + versusTeamSize);
+        const chunk = plan.teams[idx];
 
         const team = await db.team.create({
           data: { sessionId: session.id, teamNumber: idx + 1 },
         });
 
-        const hostIdx = Math.floor(Math.random() * chunk.length);
+        const hostIdx = plan.hostIndexes[idx];
 
         await db.teamMember.createMany({
           data: chunk.map((p, i) => ({
@@ -676,7 +743,6 @@ export async function generateMix(formData: FormData) {
           });
         }
 
-        cursor += versusTeamSize;
       }
 
       await moveTeamsToDiscordVoice(game, teamsUserIds);
@@ -689,7 +755,7 @@ export async function generateMix(formData: FormData) {
         action: "MIX_GENERATED",
         actorId: sessionUser.id,
         actorLabel: `${sessionUser.name} (@${sessionUser.username})`,
-        metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length },
+        metadata: { game, sessionId: session.id, teamCount: teamsUserIds.length, repeatedPairs: plan.repeatedPairs },
       });
 
       redirectToGame(game, `?success=1&session=${session.id}`, toHome);
